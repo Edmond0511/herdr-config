@@ -246,6 +246,8 @@ export class Controls {
     const byAlias = new Map(look.models.map(m => [String(m.switchTo).toLowerCase(), m]));
     const models = [], seen = new Set();
     const add = m => { const k = `${plainName(prettyModel(m.name)).toLowerCase()}|${m.big ? 1 : 0}`; if (!seen.has(k)) { seen.add(k); models.push(m); } };
+    // Auto first, as other providers' pickers show it: Claude Code's `best` alias.
+    if ((active.harness?.id ?? "claude-code") === "claude-code") add({ id: "best", name: "Auto", switchTo: "best" });
     look.models.forEach(add);
     for (const l of live?.list ?? []) {
       const a = /^([a-z]+)(?:\[(\d+m)\])?$/i.exec(String(l.id));

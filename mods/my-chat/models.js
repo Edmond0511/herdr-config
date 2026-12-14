@@ -1,33 +1,11 @@
-// The models a Claude Code agent's /model offers, read live when the chat's model menu opens —
-// never from a kept copy. Which source depends on the agent's profile (~/.cvm/profiles):
-//
-//  - a gateway profile (its env sets ANTHROPIC_BASE_URL): that gateway's
-//    GET /v1/models, through pond-profiles' ctl.py, which holds the profile's token;
-//  - a normal profile (Personal: Anthropic's own endpoints, your claude.ai login):
-//    `claude -p "/model"`, whose answer lists the aliases /model accepts.
-//
-// The answer is kept in memory for KEEP ms so reopening the menu doesn't ask again; nothing is
-// written to shared state.
+// The models a gateway profile (its env sets ANTHROPIC_BASE_URL) offers: that gateway's GET /v1/models,
+// through pond-profiles' ctl.py. Other profiles use the harness's own catalog, so the menu never waits.
 
 import { appHome, exec, home, readTextFile } from "herdr";
-import { onWindows } from "./platform.js";
 
 const KEEP = 15 * 1000;
 const lists = new Map(); // key → { at, profile, list, current, source, error }
 const inflight = new Map();
-
-// The names Claude Code's picker gives the aliases it prints as ids.
-const NAMES = {
-  default: "Default (recommended)", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku",
-  fable: "Fable", best: "Best", opusplan: "Opus Plan",
-};
-
-/** An alias as the picker names it: "sonnet[1m]" → "Sonnet (1M)", "opus" → "Opus". */
-function aliasName(id) {
-  const m = /^([a-z]+)\[(\d+m)\]$/i.exec(id);
-  if (m) return `${NAMES[m[1].toLowerCase()] ?? m[1]} (${m[2].toUpperCase()})`;
-  return NAMES[String(id).toLowerCase()] ?? String(id);
-}
 
 const keyOf = (app, address, profile) => `${app ?? "claude-code"}@${address ?? ""}@${profile ?? ""}`;
 
@@ -35,20 +13,6 @@ const keyOf = (app, address, profile) => `${app ?? "claude-code"}@${address ?? "
 export function modelList(address, app = "claude-code", profile = null) {
   const e = lists.get(keyOf(app, address, profile));
   return e?.list?.length ? e : null;
-}
-
-/** `claude -p "/model"`'s answer: the aliases it lists, and the model it says is current. */
-export function parseModelAnswer(stdout) {
-  const text = String(stdout ?? "");
-  const line = text.split("\n").find((l) => /Available:/i.test(l)) ?? "";
-  const list = line
-    .replace(/^.*?Available:\s*/i, "")
-    .split(",")
-    .map((s) => s.trim().replace(/\.$/, ""))
-    .filter((s) => s && !/^or a full model ID$/i.test(s))
-    .map((id) => ({ id, name: aliasName(id) }));
-  const current = /Current model:\s*`?([^`\n]+?)`?\s*$/im.exec(text)?.[1]?.trim() ?? null;
-  return { list, current };
 }
 
 /** Whether the profile starts Claude Code on a gateway (its env sets ANTHROPIC_BASE_URL). */
@@ -76,20 +40,8 @@ async function fromGateway(profile) {
   return { source, error: (d?.error || r.stderr || "").trim() || `exit ${r.code}`, current: null, list: [] };
 }
 
-/** Claude Code's own answer, in the agent's profile environment (the gateway's variables are left out). */
-async function fromCli(t) {
-  // `env -u` leaves the gateway's variables out, so a normal profile answers with its own endpoints.
-  const [cmd, args] = onWindows()
-    ? ["claude", ["-p", "/model"]]
-    : ["env", ["-u", "ANTHROPIC_BASE_URL", "-u", "ANTHROPIC_AUTH_TOKEN", "claude", "-p", "/model"]];
-  const r = await exec(cmd, args, { cwd: t.cwd || home(), on: t.machine ?? undefined, timeout: 25000 })
-    .catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
-  const { list, current } = parseModelAnswer(r?.stdout ?? "");
-  return { source: "Claude Code", error: list.length ? null : (r?.stderr || "").trim() || `exit ${r?.code ?? "?"}`, current, list };
-}
-
 /**
- * Reads the agent's model list for its profile: the gateway's, or Claude Code's. An answer from
+ * Reads the agent's model list for its profile: the gateway's, or none. An answer from
  * KEEP ms ago is reused, and one read is shared by every caller waiting on it.
  */
 export async function fetchModels(t, profile) {
@@ -100,7 +52,7 @@ export async function fetchModels(t, profile) {
   if (inflight.has(key)) return inflight.get(key);
   const read = (async () => {
     const gateway = await isGateway(profile).catch(() => false);
-    const res = gateway ? await fromGateway(profile) : await fromCli(t);
+    const res = gateway ? await fromGateway(profile) : { source: null, error: null, current: null, list: [] };
     const entry = { at: Date.now(), profile, ...res };
     lists.set(key, entry);
     return entry;
