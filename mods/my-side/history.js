@@ -2,7 +2,6 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, appHome, exec, hc, home, notify, panes, readTextFile, run, spaces, window } from "herdr";
 import { age } from "./agents.js";
-import { newChat } from "./projects.js";
 
 const oneLine = s => String(s ?? "").replace(/\s+/g, " ").trim();
 const project = cwd => !cwd ? "" : cwd === home() ? "~" : cwd.split("/").filter(Boolean).pop();
@@ -57,8 +56,8 @@ export class History {
       const here = spaces().filter(p => !p.machine)
         .filter(p => p.folder === folder || p.tabs.some(t => (cwds.get(t.id) ?? []).includes(folder)));
       const space = here.find(p => p.active) ?? here[0];
-      // Back as a native chat (my-chat's bridge resuming the session) in its space; with no space there yet, a terminal.
-      if (space) await newChat(cx, space, { folder, resume: s.id });
+      // Back in a terminal, so both Chat and Terminal views work: a new tab in its space, else a new space.
+      if (space) run("tab.new", { space: space.id, folder, argv: ["claude", "--resume", s.id] });
       else run("space.new", { folder, argv: ["claude", "--resume", s.id] });
       cx.timer.after(1500, cx => this.load(cx));
     });

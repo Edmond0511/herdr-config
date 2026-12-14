@@ -261,8 +261,9 @@ export default class HerdrChat extends View {
     this.lastStack = shown;
     if (was === undefined || !shown) return;
     if (shown === "chat" && !chatOn()) return showView("terminal");
-    if (shown === shared("herdr-chat.mode")) return;
     const t = target();
+    if (shown === "terminal" && t?.native) return showView("chat");
+    if (shown === shared("herdr-chat.mode")) return;
     adoptView(shown, t ? sessionOf(t) : "");
   }
 
@@ -393,7 +394,7 @@ export default class HerdrChat extends View {
       .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child(active?.title || active?.label || ""))
       .when(Boolean(this.headerHovered && pane), el => el.children(paneButtons(t, pane, zoomed, "chat")))
       .when(Boolean(badge), el => el.child(badge))
-      .when(chatOn(), el => el.child(viewToggle(t, "chat", "view", () => {}, () => switchTo("terminal", active ? sessionOf(active) : ""))));
+      .when(chatOn() && !active?.native, el => el.child(viewToggle(t, "chat", "view", () => {}, () => switchTo("terminal", active ? sessionOf(active) : ""))));
   }
 
   /**
