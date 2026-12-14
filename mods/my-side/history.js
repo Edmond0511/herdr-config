@@ -58,7 +58,7 @@ export class History {
         .filter(p => p.folder === folder || p.tabs.some(t => (cwds.get(t.id) ?? []).includes(folder)));
       const space = here.find(p => p.active) ?? here[0];
       // Back as a native chat (my-chat's bridge resuming the session) in its space; with no space there yet, a terminal.
-      if (space) await newChat(space, { folder, resume: s.id });
+      if (space) await newChat(cx, space, { folder, resume: s.id });
       else run("space.new", { folder, argv: ["claude", "--resume", s.id] });
       cx.timer.after(1500, cx => this.load(cx));
     });

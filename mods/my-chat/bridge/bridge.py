@@ -5,7 +5,7 @@ Run in a Herdr terminal (so the chat has a tab, and its status shows in the side
 client.py: one JSON request per connection, one JSON reply. Settings change through Claude Code's control requests,
 never typed slash commands. State is kept in <dir>/state.json for the UI to read.
 """
-import argparse, json, os, socket, subprocess, sys, threading, time, uuid
+import argparse, glob, json, os, socket, subprocess, sys, threading, time, uuid
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--dir", required=True)
@@ -57,6 +57,27 @@ if A.effort: args += ["--effort", A.effort]
 if A.permission == "bypassPermissions": args += ["--dangerously-skip-permissions"]
 elif A.permission: args += ["--permission-mode", A.permission]
 if A.resume: args += ["--resume", A.resume]
+
+def transcript(session):
+    """The session's title (as the Settled list shows it) and whether it last ran in Code Mode, which claude needs on to resume it."""
+    on, title, named = False, None, False
+    for p in glob.glob(os.path.expanduser("~/.claude/projects/*/%s.jsonl" % glob.escape(session))):
+        with open(p) as f:
+            for line in f:
+                if not any(k in line for k in ('"repl-mode"', '"ai-title"', '"custom-title"', '"summary"')): continue
+                try: d = json.loads(line)
+                except ValueError: continue
+                t = d.get("type")
+                if t == "repl-mode": on = bool(d.get("replMode"))
+                elif t == "custom-title" and d.get("customTitle"): title, named = d["customTitle"], True
+                elif t == "ai-title" and d.get("aiTitle") and not named: title = d["aiTitle"]
+                elif t == "summary" and d.get("summary") and not title: title = d["summary"]
+    return on, title
+
+if A.resume:
+    code, title = transcript(A.resume)
+    if code: args += ["--settings", json.dumps({"env": {"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"}})]
+    if title: state["title"] = " ".join(title.split())[:60]
 proc = subprocess.Popen(args, cwd=A.cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
 wlock = threading.Lock()
 
@@ -213,7 +234,7 @@ def client(conn):
         except Exception as e: out = {"error": "%s: %s" % (type(e).__name__, e)}
         f.write(json.dumps(out) + "\n"); f.flush()
 
-sys.stdout.write("\x1b]0;%s\x07" % ("Resumed chat" if A.resume else "New chat")); sys.stdout.flush()
+sys.stdout.write("\x1b]0;%s\x07" % (state.get("title") or ("Resumed chat" if A.resume else "New chat"))); sys.stdout.flush()
 threading.Thread(target=read_out, daemon=True).start()
 threading.Thread(target=serve, daemon=True).start()
 init = control("initialize", timeout=60)
