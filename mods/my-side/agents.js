@@ -221,6 +221,8 @@ export class AgentList {
         .child(div().min_w(0).max_w(200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
         )
       .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
+      // A pinned agent from another space says where it lives.
+      .when(a.pinned && a.space !== this.active, el => el.child(div().flex_none().max_w(80).truncate().text_size(10.5).text_color(t.dim).child(a.space_name ?? "")))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
         .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
         .when(!forced, btn => btn.h(18).px(3).rounded(4).cursor_pointer()
@@ -229,6 +231,14 @@ export class AgentList {
         .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11))
         .when(folded, btn => btn.child(String(members.length)))))
       .when(this.hovered === a.address, el => el.child(
+        div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(a.pinned ? t.foreground : t.dim).cursor_pointer()
+          .hover(s => s.bg(t.hover).text_color(t.foreground))
+          .tooltip(a.pinned ? "Unpin" : "Pin to top")
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            this.togglePin(a, cx);
+          })
+          .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))).child(
         div().id(`rename-${a.address}`).p(2).rounded(4).flex_none().text_color(t.dim).cursor_pointer()
           .hover(s => s.bg(t.hover).text_color(t.foreground))
           .tooltip("Rename")
@@ -237,6 +247,7 @@ export class AgentList {
             run("pane.rename", { pane: a.pane });
           })
           .child(svg("mods/workspace-chrome/square-pen.svg").size(13))))
+      .when(this.hovered !== a.address && a.pinned, el => el.child(svg("mods/workspace-chrome/pin.svg").size(11).flex_none().text_color(t.dim)))
       .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
       ;
   }
@@ -289,11 +300,22 @@ export class AgentList {
     const now = Date.now();
     this.track(list, now);
     const active = spaceId ?? spaces().find(s => s.active)?.id;
+    this.active = active;
+    // spaceId: undefined = the agents list, null = the Pinned card, else one project card.
+    const sidebar = spaceId === undefined;
+    const shows = a => {
+      if (rail) return true;
+      if (nested.has(a.address)) return false;
+      if (spaceId === null) return a.pinned;
+      // Pinned sessions sit in the Pinned card, not their project's.
+      if (spaceId !== undefined) return a.space === spaceId && !a.pinned;
+      return a.space === active || a.pinned;
+    };
     // Session rows under a space row line their icon up with its name.
     this.pad = spaceId === undefined ? 0 : 19;
-    const top = list.filter(a => rail || (a.space === active && !nested.has(a.address))).map(a => ({ agent: a, state: status(a) }));
+    const top = list.filter(shows).map(a => ({ agent: a, state: status(a) }));
     const byPriority = false;
-    const ordered = top;
+    const ordered = sidebar ? [...top.filter(x => x.agent.pinned), ...top.filter(x => !x.agent.pinned)] : top;
     if (spaceId === undefined) setAgentOrder(ordered.map(({ agent }) => agent.address));
     // A fixed cell centered in the rail: the rail is wider where window buttons sit above it.
     if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(h_flex().id(`agent-${a.address}`).w(36).h(26).px(1).gap(3)
@@ -305,7 +327,7 @@ export class AgentList {
     const titles = labelsFor(ordered.map(({ agent }) => agent));
     const shown = focused()?.agent;
     const choices = helperChoices();
-    return ordered.flatMap(({ agent: a }) => {
+    const groups = ordered.map(({ agent: a }) => {
       const kids = helpers.get(a.address);
       const forced = kids.some(k => k.status === "blocked");
       // Until the person chooses, the layout's option decides; a helper that needs you always shows.
@@ -313,5 +335,12 @@ export class AgentList {
       return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
         ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
     });
+    const pinned = sidebar ? ordered.filter(({ agent }) => agent.pinned).length : 0;
+    if (!pinned) return groups.flat();
+    return [
+      h_flex().h(22).px(8).flex_none().items_center().text_size(11).text_color(t.dim).child("Pinned"),
+      ...groups.slice(0, pinned).flat(),
+      ...(groups.length > pinned ? [div().mx(8).my(4).h(1).flex_none().bg(t.border), ...groups.slice(pinned).flat()] : []),
+    ];
   }
 }

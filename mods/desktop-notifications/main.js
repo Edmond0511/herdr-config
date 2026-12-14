@@ -3,8 +3,8 @@
 // 0px block. alerts.js decides what to announce; this file delivers it.
 
 import { View, div } from "gpui-kit";
-import { agents, terminals, focused, window, exec, props, home } from "herdr";
-import { diff } from "./alerts.js";
+import { agents, terminals, focused, window, exec, props, home, setBadge } from "herdr";
+import { diff, pinnedWaiting } from "./alerts.js";
 
 const BUNDLE = "dev.herdr.app";
 const GROUP = "herdr-agent-";
@@ -43,6 +43,11 @@ export default class DesktopNotifications extends View {
       want: { blocked: p.blocked, done: p.done },
     });
     this.known = known;
+    const badge = pinnedWaiting(live);
+    if (badge !== this.badge) {
+      this.badge = badge;
+      setBadge(badge ? String(badge) : null);
+    }
     if (post.length || clear.length) this.deliver(post, clear).catch((e) => console.log(`desktop-notifications: ${e}`));
   }
 
@@ -75,6 +80,7 @@ export default class DesktopNotifications extends View {
     if (sender === "terminal-notifier") {
       const args = ["-title", n.title, "-message", n.body, "-group", GROUP + n.address, "-activate", BUNDLE];
       if (n.subtitle) args.push("-subtitle", n.subtitle);
+      if (n.pinned) args.push("-sound", "default");
       if (this.app) args.push("-execute", `${sh(this.app)} do agent.focus ${sh(JSON.stringify({ terminal: n.address }))}`);
       const r = await notifier(this.bin, args).catch(() => ({ code: -1 }));
       if (r.code === 0) return;

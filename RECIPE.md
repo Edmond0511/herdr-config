@@ -30,7 +30,7 @@ Agent status in the sidebar agents list (grouped in this order: Needs you, Done,
 
 Clicks and keys:
 
-- Click an agent row: focuses its pane. Double click or the rename path runs `pane.rename`. Pinning an agent sets the terminal label `herdr.pinned=1`.
+- Click an agent row: focuses its pane. Double click or the rename path runs `pane.rename`. Pinning an agent sets the terminal label `herdr.pinned=1`: hover a session row and click its pin, or press `cmd-shift-.` for the focused agent. Pinned sessions move from their project card into a "Pinned" card at the top of Projects, from every space. Their desktop notifications start with 📌 and play the banner sound, and the Dock badge counts pinned agents that are blocked or done.
 - Click the search field: opens the command palette (`app.palette`). Click a space: selects it. The "+" button runs `space.new`. Machine picker opens a 220x320 popup with "Add machine" and "Manage machines".
 - Session history under Projects: click a past session to open its folder in a new space running `claude --resume <id>`. The history icon opens the `pond-history` dialog (880px wide, 80% high), also in the palette as "Session history".
 - Chat/terminal toggle in the pane header flips the `chat-view` stack between `chat-panel` and `terminal-panel` (`layout.select`). The choice is remembered per session. Default view comes from the shared value `herdr-chat.default-view` (`chat` or `terminal`).

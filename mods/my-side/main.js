@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
+import { agents, checking, keys, layout, nextCommand, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
 import { AgentList } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
@@ -22,6 +22,18 @@ export default class SheetSide extends View {
       this.scroll = ScrollHandle.new();
     } else if (this.part === "agents") {
       this.agents = new AgentList(cx, persist);
+    }
+    // my-side.pin (a key) pins or unpins the focused agent. Only shown copies get commands,
+    // and the top row shows whenever the sidebar does, rail included.
+    if (this.part === "top" && persist) {
+      cx.spawn(async cx => {
+        for (;;) {
+          if (await nextCommand() !== "pin") continue;
+          const a = agents().find(a => a.focused);
+          if (a) run("terminal.pin", { terminal: a.address, pinned: !a.pinned });
+          cx.notify();
+        }
+      });
     }
   }
 

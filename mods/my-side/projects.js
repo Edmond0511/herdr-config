@@ -68,12 +68,23 @@ export class ProjectTree {
         .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(12))));
   }
 
+  pinnedCard(t) {
+    const rows = this.agentList.rows(t, false, null);
+    if (!rows.length) return [];
+    return [v_flex().id("card-pinned").flex_none().mb(6).p(4).gap(1).rounded(14).bg(CARD)
+      .child(h_flex().h(32).flex_none().px(8).gap(9).items_center()
+        .child(h_flex().size(20).flex_none().items_center().justify_center().text_color(t.muted)
+          .child(svg("mods/workspace-chrome/pin.svg").size(14)))
+        .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child("Pinned")))
+      .children(rows)];
+  }
+
   rows(t) {
     const sp = spaces();
     const colors = this.spaceList.colors(sp);
     const counts = new Map();
-    for (const a of agents()) counts.set(a.space, (counts.get(a.space) ?? 0) + 1);
-    return this.spaceList.ordered(sp, machines()).flatMap(({ w }) => {
+    for (const a of agents()) if (!a.pinned) counts.set(a.space, (counts.get(a.space) ?? 0) + 1);
+    return [...this.pinnedCard(t), ...this.spaceList.ordered(sp, machines()).flatMap(({ w }) => {
       const sessions = (counts.get(w.id) ?? 0) > 0;
       const open = sessions && !this.folded.has(w.id);
       // Each space is one rounded card; the shown space's card is a step brighter.
@@ -81,6 +92,6 @@ export class ProjectTree {
         .bg(w.active ? CARD_ACTIVE : CARD)
         .child(this.row(t, w, markFill(t, colors[w.id]), sessions, counts.get(w.id) ?? 0))
         .children(open ? this.agentList.rows(t, false, w.id) : []);
-    });
+    })];
   }
 }

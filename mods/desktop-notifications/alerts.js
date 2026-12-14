@@ -25,11 +25,16 @@ export function isLooking(agent, focus, windowActive) {
 /** The notification's text, in Herdr's own words. */
 export function message(agent, alert) {
   const name = agent.program?.name || agent.app || "An agent";
-  const title = alert === "blocked" ? `${name} needs you` : `${name} finished`;
+  const title = (agent.pinned ? "📌 " : "") + (alert === "blocked" ? `${name} needs you` : `${name} finished`);
   const tab = (agent.tab_name ?? "").trim();
   const space = (agent.space_name ?? "").trim();
   const subtitle = space && tab && space !== tab ? `${space} / ${tab}` : space || tab;
-  return { title, subtitle, body: (agent.title ?? "").trim() || tab || name };
+  return { title, subtitle, body: (agent.title ?? "").trim() || tab || name, pinned: Boolean(agent.pinned) };
+}
+
+/** Pinned agents waiting on the person: the Dock badge count. */
+export function pinnedWaiting(agents) {
+  return agents.filter((a) => a.pinned && WAITING.has(a.status)).length;
 }
 
 /**

@@ -64,7 +64,8 @@
     "ctrl-9": "space.select:9",
     "cmd-g": "mod.open:open-vscode",
     "cmd-shift-e": "mod.open:excalidraw",
-    "cmd-shift-n": "mod.open:new-project"
+    "cmd-shift-n": "mod.open:new-project",
+    "cmd-shift-.": "my-side.pin"
   },
   "terminal": {
     "cmd-f": "terminal.search",
