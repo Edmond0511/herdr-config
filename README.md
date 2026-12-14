@@ -3,9 +3,19 @@
 My [Herdr](https://herdr.dev) setup: layouts, keys, settings, themes, route tags and the mods I added or wrote.
 Mods Herdr ships itself are not here; a fresh install provides them.
 
-## Use on a new machine
+## Add it in Herdr
 
-Install and open Herdr once so it creates `~/.config/herdr-app`, then:
+Paste this to an agent in Herdr:
+
+```
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/Edmond0511/herdr-config
+```
+
+It copies the `my-main` and `orca` layouts and their mods, merges `keys.json`, and switches to the layout. [RECIPE.md](RECIPE.md) describes what it builds.
+
+## Keep a machine in sync instead
+
+To make `~/.config/herdr-app` itself track this repo (then `git pull` updates it):
 
 ```sh
 cd ~/.config/herdr-app
@@ -14,10 +24,6 @@ git remote add origin https://github.com/Edmond0511/herdr-config.git
 git fetch origin
 git checkout -f -B main origin/main
 ```
-
-Herdr hot-reloads mods. Pick the `my-main` layout in Settings if it is not already active.
-
-Update later with `git pull`.
 
 ## Third-party mods
 
