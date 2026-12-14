@@ -1,13 +1,13 @@
 import { View, div, image, svg } from "gpui-kit";
 import { set_theme, v_flex, h_flex, Popup } from "gpui-base";
-import { panes, focused, props, hc, run, exec, theme, shared, setShared, spaces, appHome, readTextFile, window as appWindow, nextCommand } from "herdr";
+import { focused, props, hc, run, exec, theme, shared, setShared, spaces, appHome, readTextFile, window as appWindow, nextCommand } from "herdr";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn, ICONS } from "./common.js";
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal-fix3.js";
 import { keyRows, splitCode, withCopyRows, stepRows, stepHasBody, withoutRetracted, foldNarration, withExtras, webUrl } from "./model/transcript.js";
 import { replyFromScreen } from "./model/screen-reply.js";
 import { runsWith, switchCommand, tokens, sameModel } from "./model/runs-with.js";
 import { row, duration, TOOL_BUTTON, TOOL_GAP, NOTES_BUTTON, NOTES_SENT, NOTES_GAP, columnWidth, webChipAt, thumbAt } from "./ui/rows.js";
-import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
+import { COLUMN, programIcon, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
 import { diagramFor, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
 import { hasQueuedThumbs, makeQueuedThumbs, thumbsKey } from "./thumbs.js";
 import { splitDiagrams, copyDiagramImage } from "./diagram-copy.js";
@@ -387,12 +387,9 @@ export default class HerdrChat extends View {
     // Pond: a Claude agent's header shows its duck, its mood the agent's status, as the terminal view's does.
     const figure = /^claude/.test(active?.app ?? "") ? duck(active.status, 16, 0) : null;
     const glyph = figure ?? programIcon(active?.program, 15, t.muted), badge = statusBadge(t, active?.status);
-    const pane = active?.pane, zoomed = Boolean(pane && panes().find(p => p.pane === pane)?.zoomed);
     return h_flex().id("chat-header").h(42).px(14).gap(9).items_center().flex_none()
-      .on_hover((hovered, cx) => { if (this.headerHovered !== hovered) { this.headerHovered = hovered; cx.notify(); } })
       .when(Boolean(glyph), el => el.child(glyph))
       .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child(active?.title || active?.label || ""))
-      .when(Boolean(this.headerHovered && pane), el => el.children(paneButtons(t, pane, zoomed, "chat")))
       .when(Boolean(badge), el => el.child(badge))
       .when(chatOn() && !active?.native, el => el.child(viewToggle(t, "chat", "view", () => {}, () => switchTo("terminal", active ? sessionOf(active) : ""))));
   }
