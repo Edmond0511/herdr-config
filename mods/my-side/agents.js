@@ -12,8 +12,12 @@ function focusAgent(a) {
   const term = terminals().find(x => x.address === a.address);
   if (!term || shared("herdr-chat.chat") === false || !find(layout())) return;
   const seen = (shared("herdr-chat.views") ?? {})[`${a.address}:${term.created_ms ?? 0}`];
-  const view = term.labels?.["my-chat.native"] ? "chat" : seen;
-  if (view === "chat" || view === "terminal") run("layout.select", { stack: "chat-view", child: view === "chat" ? "chat-panel" : "terminal-panel" });
+  // As preferredView: native chats in Chat, else the view left in, else the default (Terminal unless set to Chat).
+  const chatable = ["claude-code", "codex", "pi", "opencode"].includes(a.app);
+  const view = term.labels?.["my-chat.native"] ? "chat"
+    : seen === "chat" || seen === "terminal" ? seen
+    : chatable && shared("herdr-chat.default-view") === "chat" ? "chat" : "terminal";
+  run("layout.select", { stack: "chat-view", child: view === "chat" ? "chat-panel" : "terminal-panel" });
 }
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
