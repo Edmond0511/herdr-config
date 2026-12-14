@@ -297,25 +297,56 @@ function gitChips(t, id, events) {
 }
 
 /** A group's title line, then its git actions as chips (shown open or closed); opened, its steps follow as rows of their own (stepRows). */
-/** The images a group viewed, as thumbnails (the ones made so far; at most six, then "+N"). */
-function viewedThumbs(t, id, calls, machine) {
+/** The images a group viewed whose thumbnails are made, each with its own path. */
+function viewedImages(calls, machine) {
   const seen = new Set(), shown = [];
   for (const c of calls) {
     if (c.k !== "image" || !c.p || seen.has(c.p)) continue;
     seen.add(c.p);
     const th = thumbFor(c.p, machine);
-    if (th?.state === "ready") shown.push({ ...th, name: c.d || c.p.split(/[\\/]/).pop() });
+    if (th?.state === "ready") shown.push({ ...th, path: c.p, name: c.d || c.p.split(/[\\/]/).pop() });
   }
+  return shown;
+}
+
+// Small card at the image's own shape: 40 px tall, 28–96 wide.
+const THUMB_H = 40, THUMB_GAP = 6, THUMBS_LEFT = 22, THUMBS_PB = 4;
+const thumbW = s => Math.round(Math.max(28, Math.min(96, THUMB_H * (s.w && s.h ? s.w / s.h : 1.5))));
+
+/**
+ * The viewed image under a press in a tools row, or null: `x` from the column's left, `fromBottom` up from the row's
+ * bottom, `col` the column's width. Mirrors viewedThumbs and toolsRow, since rows can't hold click handlers.
+ */
+export function thumbAt(m, machine, x, fromBottom, col) {
+  if (m?.kind !== "tools" || m.calls.flatMap(gitEvents).length) return null;
+  const shown = viewedImages(m.calls, machine).slice(0, 8);
+  const lines = [[]];
+  let used = 0;
+  for (const s of shown) {
+    const w = thumbW(s);
+    if (lines.at(-1).length && used + THUMB_GAP + w > col - THUMBS_LEFT) { lines.push([]); used = 0; }
+    const at = lines.at(-1).length ? used + THUMB_GAP : 0;
+    lines.at(-1).push({ s, at, w }); used = at + w;
+  }
+  const height = lines.length * THUMB_H + (lines.length - 1) * THUMB_GAP;
+  const y = height - (fromBottom - THUMBS_PB), line = Math.floor(y / (THUMB_H + THUMB_GAP));
+  if (!shown.length || y < 0 || y - line * (THUMB_H + THUMB_GAP) > THUMB_H || line >= lines.length) return null;
+  const hit = lines[line].find(p => x - THUMBS_LEFT >= p.at && x - THUMBS_LEFT <= p.at + p.w);
+  return hit ? { file: hit.s.path, name: hit.s.path.split(/[\\/]/).pop() } : null;
+}
+
+/** The images a group viewed, as thumbnails (the ones made so far; at most eight, then "+N"). */
+function viewedThumbs(t, id, calls, machine) {
+  const shown = viewedImages(calls, machine);
   if (!shown.length) return null;
   const extra = shown.length - 8;
-  return h_flex().w_full().flex_wrap().gap(6)
+  return h_flex().w_full().flex_wrap().gap(THUMB_GAP)
     .children(shown.slice(0, 8).map((s, i) => {
-      // Small card at the image's own shape (40 px tall, 28–96 wide); hovered, the image up to 480×360 in a card.
-      const ratio = s.w && s.h ? s.w / s.h : 1.5;
-      const tw = Math.round(Math.max(28, Math.min(96, 40 * ratio)));
+      // Hovered, the image up to 480×360 in a card; clicked, the image viewer (main.js).
+      const tw = thumbW(s);
       const scale = Math.min(1, 480 / (s.w || 480), 360 / (s.h || 320));
       const pw = Math.max(120, Math.round((s.w || 480) * scale)), ph = Math.max(80, Math.round((s.h || 320) * scale));
-      const thumb = div().id(`${id}-${i}`).w(tw).h(40).flex_none().rounded(6).overflow_hidden()
+      const thumb = div().id(`${id}-${i}`).w(tw).h(THUMB_H).flex_none().rounded(6).overflow_hidden()
         .border_1().border_color(t.border).bg(t.raised).cursor_pointer().child(image(s.rel).size_full());
       const big = v_flex().gap(6).p(6)
         .child(div().w(pw).h(ph).rounded(6).overflow_hidden().bg(t.raised).child(image(s.rel).size_full()))
@@ -333,7 +364,7 @@ function toolsRow(m, { t, open, machine }) {
   // items_start: a v_flex centres its children across its width, which would put the group's title in the middle.
   const thumbs = viewedThumbs(t, `thumb-${m.key}`, m.calls, machine);
   return v_flex().w_full().items_start().child(disclosure(t, glyph, summary(m.calls), Boolean(open[m.key])))
-    .when(Boolean(thumbs), el => el.child(div().w_full().pl(22).pb(4).child(thumbs)))
+    .when(Boolean(thumbs), el => el.child(div().w_full().pl(THUMBS_LEFT).pb(THUMBS_PB).child(thumbs)))
     .when(git.length > 0, el => el.child(div().w_full().pl(22).pb(4).child(gitChips(t, `git-${m.key}`, git))));
 }
 

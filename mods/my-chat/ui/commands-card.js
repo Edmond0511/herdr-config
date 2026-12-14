@@ -1,12 +1,11 @@
 // The commands card: a turn's slow and background shell commands (tests, builds, watchers) pulled out of its "Ran …"
 // group, each with its state, how long it has run, how it ended and, opened, the command and its last output lines.
-// Drawn as agents-part rows (ui/agents-card.js) so main.js's part clicks, row gaps and frame work the same, and its
-// `head`/`agent` facts put it in the pinned timeline beside the subagents.
+// Drawn as agents-part rows (ui/agents-card.js) so main.js's part clicks, row gaps and frame work the same.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { ICONS } from "../common.js";
 import { icon, mono } from "./primitives.js";
-import { commandLabel, commandShort } from "../model/commands.js";
+import { commandLabel } from "../model/commands.js";
 
 const OUT_LINES = 12;
 const dur = s => (s == null || !Number.isFinite(s) ? "" : s < 60 ? `${Math.max(1, Math.round(s))}s` : `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, "0")}s`);
@@ -87,12 +86,7 @@ export function commandsParts(m, { t, open, working, runs, expanded }) {
   const span = starts.length ? dur(Math.max(...ends) - Math.min(...starts)) : "";
   const title = `${items.length} command${items.length === 1 ? "" : "s"}`;
   const sub = [bgN && `${bgN} in the background`, failedN && `${failedN} failed`].filter(Boolean).join(" · ");
-  // What the timeline (components/agent-index.js) shows of it: a node, and a pill per command. Folded, the pills hang
-  // off the head row, the only one left to scroll to.
-  const facts = items.map(x => ({ id: x.call.id, role: x.c.bg || x.c.mon ? "bg" : "cmd", badge: commandShort(x.c), state: x.s.state,
-    label: `${commandLabel(x.c)}${x.c.bg ? " (background)" : x.c.mon ? " (watch)" : ""}\n$ ${String(x.c.cmd ?? "").split("\n")[0].slice(0, 120)}`, secs: x.s.secs }));
-  const head = { label: title, kind: "commands", start: starts.length ? Math.min(...starts) : null, tags: [] };
-  const parts = [{ id: "head", head, agents: collapsed ? facts : null, click: () => ({ toggleCard: true }), el: () => h_flex().w_full().h(34).gap(8).items_center()
+  const parts = [{ id: "head", click: () => ({ toggleCard: true }), el: () => h_flex().w_full().h(34).gap(8).items_center()
     .child(icon("terminal", 14, runningN ? t.working : t.muted))
     .child(div().flex_none().text_size(13.5).font_medium().text_color(t.foreground).child(title))
     .child(div().min_w(0).truncate().text_size(12).text_color(failedN ? t.blocked : t.muted).child(sub))
@@ -101,7 +95,7 @@ export function commandsParts(m, { t, open, working, runs, expanded }) {
     .child(icon(collapsed ? "chevron-right" : "chevron-down", 13, t.dim)) }];
   if (!collapsed) for (const x of items) {
     const key = `cmd:${x.call.id}`, opened = expanded.has(key);
-    parts.push({ id: `c-${x.call.id}`, agent: facts[items.indexOf(x)], click: () => ({ toggleItem: key }), el: () => itemRow(t, x.c, x.s, opened) });
+    parts.push({ id: `c-${x.call.id}`, click: () => ({ toggleItem: key }), el: () => itemRow(t, x.c, x.s, opened) });
     if (opened) {
       // Its height follows its output's line count, so that (not every read) is what makes the list measure it again.
       const tail = runs.tail(x.c) || (!x.c.bg && !x.c.mon ? String(x.call.o ?? "").trim() : "");
@@ -113,7 +107,7 @@ export function commandsParts(m, { t, open, working, runs, expanded }) {
   return parts.map((p, i) => {
     const first = i === 0, last = i === parts.length - 1;
     return {
-      kind: "agents-part", key: `${m.key}~${p.id}`, card: m, first, last, turnGap: first && m.turnGap, click: p.click, head: p.head, agent: p.agent, agents: p.agents, sig: `${p.sig ?? ""}:${collapsed ? "c" : ""}`,
+      kind: "agents-part", key: `${m.key}~${p.id}`, card: m, first, last, turnGap: first && m.turnGap, click: p.click, sig: `${p.sig ?? ""}:${collapsed ? "c" : ""}`,
       draw: () => div().w_full().px(14).border_l_1().border_r_1().border_color(edge).cursor_pointer()
         .when(first, el => el.pt(2).border_t_1().rounded_t(12))
         .when(last, el => el.pb(2).border_b_1().rounded_b(12))
