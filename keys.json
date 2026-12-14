@@ -65,7 +65,8 @@
     "cmd-g": "mod.open:open-vscode",
     "cmd-shift-e": "mod.open:excalidraw",
     "cmd-shift-n": "mod.open:new-project",
-    "cmd-shift-.": "my-side.pin"
+    "cmd-shift-.": "my-side.pin",
+    "ctrl-space": "mod.open:tmux-prefix"
   },
   "terminal": {
     "cmd-f": "terminal.search",
@@ -79,7 +80,11 @@
     "cmd-left": "send:\u0001",
     "cmd-right": "send:\u0005",
     "cmd-backspace": "send:\u0015",
-    "cmd-shift-e": "mod.open:excalidraw"
+    "cmd-shift-e": "mod.open:excalidraw",
+    "ctrl-space": "mod.open:tmux-prefix"
+  },
+  "mod:tmux-prefix": {
+    "ctrl-space": "tmux-prefix.send-prefix"
   },
   "layout:orca": {
     "cmd-shift-a": "layout.toggle:agents",
