@@ -1,6 +1,20 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, layout } from "herdr";
+
+/**
+ * Shows an agent's pane, and with it the Chat or Terminal view my-chat will pick for it (common.js preferredView), in
+ * the same frame: left to my-chat's poll, the old view shows for a moment first.
+ */
+function focusAgent(a) {
+  run("pane.focus", { pane: a.pane });
+  const find = n => n?.id === "chat-view" ? n : (n?.children ?? []).map(find).find(Boolean);
+  const term = terminals().find(x => x.address === a.address);
+  if (!term || shared("herdr-chat.chat") === false || !find(layout())) return;
+  const seen = (shared("herdr-chat.views") ?? {})[`${a.address}:${term.created_ms ?? 0}`];
+  const view = term.labels?.["my-chat.native"] ? "chat" : seen;
+  if (view === "chat" || view === "terminal") run("layout.select", { stack: "chat-view", child: view === "chat" ? "chat-panel" : "terminal-panel" });
+}
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -215,7 +229,7 @@ export class AgentList {
         else if (this.hovered === a.address) this.hovered = null;
         cx.notify();
       })
-      .on_click(() => run("pane.focus", { pane: a.pane }))
+      .on_click(() => focusAgent(a))
       .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
@@ -270,7 +284,7 @@ export class AgentList {
   chatRow(t, a, { chat: sub, status, lines }, byPriority) {
     return h_flex().id(`subagent-${a.address}-${sub.id}`).h(26).pl(28 + this.pad).pr(8).rounded(7).flex_none().items_center()
       .hover(s => s.bg(t.hover)).cursor_pointer().tooltip(`${sub.role} · ${sub.label}`)
-      .on_click(() => run("pane.focus", { pane: a.pane }))
+      .on_click(() => focusAgent(a))
       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
         .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
@@ -336,7 +350,7 @@ export class AgentList {
     // A fixed cell centered in the rail: the rail is wider where window buttons sit above it.
     if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(h_flex().id(`agent-${a.address}`).w(36).h(26).px(1).gap(3)
       .rounded(6).flex_none().items_center().when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
-      .tooltip(`${a.space_name} · ${a.tab_name}`).on_click(() => run("pane.focus", { pane: a.pane }))
+      .tooltip(`${a.space_name} · ${a.tab_name}`).on_click(() => focusAgent(a))
       .child(h_flex().flex_1().min_w(0).justify_end().child(appIcon(a.program, 15, t) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
       .child(mark(t, a.status, true))));
 
