@@ -10,7 +10,7 @@ const CARD = "#ffffff08", CARD_ACTIVE = "#ffffff0f", ROW_HOVER = "#ffffff0d";
  * A native chat in a new tab of space `w`, in its folder: my-chat's bridge in a kept core terminal. Herdr adopts it by
  * its labels (an unknown tab id makes a new tab), and my-chat knows it as native by `my-chat.native`.
  */
-export async function newChat(w, { folder: at, resume } = {}) {
+export async function newChat(cx, w, { folder: at, resume } = {}) {
   const id = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const dir = `${appHome()}/data/my-chat/native/${id}`, folder = at || place(w, panes()) || w.folder;
   const tab = "tb" + Array.from({ length: 32 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
@@ -19,6 +19,8 @@ export async function newChat(w, { folder: at, resume } = {}) {
     "--dir", dir, "--cwd", folder, ...(resume ? ["--resume", resume] : [])]);
   if (r.code !== 0) { notify({ title: "Couldn't start a chat", body: (r.stderr || r.stdout || "").trim(), level: "error" }); return; }
   run("space.select", { id: w.id });
+  // Herdr adopts the terminal's tab a moment after hc returns.
+  for (let i = 0; i < 50 && !spaces().some(p => p.tabs.some(t => t.id === tab)); i++) await cx.sleep(100);
   run("tab.select", { id: tab });
 }
 
@@ -59,7 +61,7 @@ export class ProjectTree {
       .when(this.hovered === w.id, el => el.child(div().id(`space-chat-${w.id}`).p(3).rounded(4)
         .flex_none().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .tooltip("New chat here")
-        .on_click((_e, cx) => { cx.stop_propagation(); cx.spawn(async () => newChat(w)); })
+        .on_click((_e, cx) => { cx.stop_propagation(); cx.spawn(async cx => newChat(cx, w)); })
         .child(svg("mods/workspace-chrome/square-pen.svg").size(12))))
       .when(sessions && (folded || this.hovered === w.id), el => el.child(div().id(`space-fold-${w.id}`).p(3).rounded(4)
         .flex_none().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))

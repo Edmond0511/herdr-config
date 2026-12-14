@@ -35,9 +35,10 @@ export function chatOn() {
  */
 export function preferredView(key, native = false) {
   if (!chatOn()) return "terminal";
+  // A native chat's terminal is only its bridge's log: there's no agent screen to show.
+  if (native) return "chat";
   const seen = (shared(VIEWS_KEY) ?? {})[key];
   if (seen === "chat" || seen === "terminal") return seen;
-  if (native) return "chat";
   return shared("herdr-chat.default-view") === "chat" ? "chat" : "terminal";
 }
 
