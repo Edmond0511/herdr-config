@@ -160,14 +160,11 @@ function detailActions(t, it, id, act) {
 }
 
 /** One subagent's line (its spinner says it's working), and under it its report when back. */
-function itemRow(t, it, key, i, opened, badge, expanded, act, flashing) {
+function itemRow(t, it, key, i, opened, badge, expanded, act) {
   const id = `${key}-a${i}`;
   return v_flex().w_full().gap(4).py(3)
     .child(h_flex().id(`${id}-line`).relative().w_full().h(24).gap(8).px(4).ml(-4).items_center().rounded(6).cursor_pointer()
       .hover(s => s.bg(t.hover))
-      // Jumped to from the pinned index: an accent wash pulsing twice (agent-index.js clears it after 1.2 s).
-      .when(Boolean(flashing), el => el.child(div().absolute().top(0).bottom(0).left(0).right(0).rounded(6).bg(t.accent)
-        .loop("opacity", { from: 0, to: 0.22, period: 600 })))
       .tooltip(expanded ? "Hide details" : "Show what it's doing")
       .child(stateIcon(t, it.state))
       .child(div().h(18).px(6).flex_none().flex().items_center().rounded(5).bg(tint(t.accent, 0.12))
@@ -228,7 +225,18 @@ function stageState(groups, i, working) {
  * buttons) needs its own key. Each part draws its slice of the card's border; `click` says what a click on it does,
  * given its x across the card in design px and the card's width: { toggleCard } | { toggleItem } | { stop } | { copy }.
  */
-export function agentsParts(m, { t, open, working, runs, tags, agentActions, flash }) {
+/**
+ * A card's subagents that are surely running, for the sidebar (my-side/agents.js reads "chat.subagents"). A background
+ * one counts as running until its own log is read, so a session just opened would flash its finished ones: those
+ * need their log read (info) first.
+ */
+export function runningSubagents(m, runs, working) {
+  return m.calls.map((c, i) => ({ c, i, it: itemOf(c, runs, m.reports ?? {}, m.stops ?? {}, working) }))
+    .filter(({ c, it }) => (it.state === "running" || it.state === "stopping") && (it.info || (!c.o && working)))
+    .map(({ c, i, it }) => ({ id: c.id || `${m.key}-a${i}`, role: it.role, label: it.label, state: it.state }));
+}
+
+export function agentsParts(m, { t, open, working, runs, tags, agentActions }) {
   const items = m.calls.map(c => itemOf(c, runs, m.reports ?? {}, m.stops ?? {}, working));
   const opened = Boolean(open[m.key]), b = m.brief;
   const act = agentActions ?? null;
@@ -250,10 +258,7 @@ export function agentsParts(m, { t, open, working, runs, tags, agentActions, fla
   const parts = [];
   const toggleCard = { toggleCard: true };
 
-  // What the pinned index (components/agent-index.js) shows of this card and its subagents.
-  const head = { label: b ? "Route" : `${items.length} subagent${items.length === 1 ? "" : "s"}`, start: starts.length ? Math.min(...starts) : null,
-    tags: b ? b.stages.filter(s => s.roles.length).map(s => ({ id: s.id, color: tagColor(t, tags?.[s.id]) })) : [] };
-  parts.push({ id: "head", head, click: () => toggleCard, el: () => h_flex().w_full().h(34).gap(8).items_center()
+  parts.push({ id: "head", click: () => toggleCard, el: () => h_flex().w_full().h(34).gap(8).items_center()
     .child(icon(b ? "route" : "layers", 14, b ? t.accent : t.muted))
     .child(div().flex_none().text_size(13.5).font_medium().text_color(t.foreground).child(b ? "Route" : `${items.length} subagent${items.length === 1 ? "" : "s"}`))
     .child(div().min_w(0).truncate().text_size(12).text_color(routedN ? t.muted : t.working).child(sub))
@@ -265,9 +270,8 @@ export function agentsParts(m, { t, open, working, runs, tags, agentActions, fla
   const pushItem = (it, badge, indent) => {
     const i = items.indexOf(it), rowKey = it.call.id || `${m.key}-a${i}`, expanded = Boolean(runs.expanded?.has(rowKey));
     const pad = el => indent ? div().w_full().pl(indent).child(el) : el;
-    const flashing = flash === `${m.key}~a${i}`;
-    parts.push({ id: `a${i}`, agent: { role: it.role, badge: String(badge ?? it.role), state: it.state, label: it.label, secs: it.secs },
-      el: () => pad(itemRow(t, it, m.key, i, opened, badge, expanded, act, flashing)),
+    parts.push({ id: `a${i}`,
+      el: () => pad(itemRow(t, it, m.key, i, opened, badge, expanded, act)),
       // The line's Stop button sits left of the chevron (11) at the line's right end.
       click: (x, w) => {
         const right = w - CARD_PAD - 11 - 8;
@@ -341,7 +345,7 @@ export function agentsParts(m, { t, open, working, runs, tags, agentActions, fla
   return parts.map((p, i) => {
     const first = i === 0, last = i === parts.length - 1;
     return {
-      kind: "agents-part", key: `${m.key}~${p.id}`, card: m, first, last, turnGap: first && m.turnGap, click: p.click, head: p.head, agent: p.agent,
+      kind: "agents-part", key: `${m.key}~${p.id}`, card: m, first, last, turnGap: first && m.turnGap, click: p.click,
       draw: () => div().w_full().px(14).border_l_1().border_r_1().border_color(edge).cursor_pointer()
         .when(first, el => el.pt(2).border_t_1().rounded_t(12))
         .when(last, el => el.pb(2).border_b_1().rounded_b(12))

@@ -44,7 +44,7 @@ function rowText(m) {
   if (m.call) return `${m.call.d ?? ""}\n${m.call.o ?? ""}`;
   return "";
 }
-const gapBefore = m => m.turnGap ? TURN_GAP : m.kind === "agents-part" && !m.first ? 0 : m.kind === "copy" || m.kind === "diagram-tools" || m.kind === "files" || m.kind === "web" ? 4 : m.kind === "step" ? 0 : 10;
+export const gapBefore = m => m.turnGap ? TURN_GAP : m.kind === "agents-part" && !m.first ? 0 : m.kind === "copy" || m.kind === "diagram-tools" || m.kind === "files" || m.kind === "web" ? 4 : m.kind === "step" ? 0 : 10;
 
 export class ChatList {
   /** The conversation's scrolling list: row heights, measuring, and staying at the newest message. */
@@ -68,6 +68,14 @@ export class ChatList {
   }
 
   /** Scrolls row `i` into view and stops following the newest message. */
+  /** How far above row `i`'s bottom edge the pointer is, in design px, or null before the pointer has moved. */
+  pointerFromBottom(i) {
+    if (this.pointerY == null || !this.sizes?.[i]) return null;
+    let bottom = 0;
+    for (let k = 0; k <= i; k++) bottom += this.sizes[k];
+    return bottom - (this.pointerY + (this.scroll.offset()?.y ?? 0));
+  }
+
   show(i, cx, strategy = "top") {
     this.following = false; this.needsScroll = false;
     this.scroll.scroll_to_item(i, strategy);
@@ -235,7 +243,7 @@ export class ChatList {
   }
 
   /** The list's body and its off-screen measurer (null when nothing needs measuring). */
-  render(cx, { rows, empty, t, inner, gutter = 0, zoom, heightKey, waitsFor, row, onItemClick, canJump, beforeScroll, overlay }) {
+  render(cx, { rows, empty, t, inner, gutter = 0, zoom, heightKey, waitsFor, row, onItemClick, onItemSecondaryClick, canJump, beforeScroll, overlay }) {
     this.isEmpty = empty;
     if (rows !== this.rows) { this.rows = rows; if (this.searching) this.findHits(); }
     // Never leave the conversation hidden: settling normally ends in about a second, but a measure or a scroll that
@@ -274,6 +282,7 @@ export class ChatList {
     let lastMine = -1;
     if (this.inherited && Date.now() - this.inherited.at < 5000) for (let i = rows.length - 1; i >= 0; i--) if (mine(rows[i])) { lastMine = i; break; }
     const sizes = rows.map((m, i) => (this.heights[heightKey(m)] ?? this.lastHeight[m.key] ?? (i === lastMine ? this.inherited.h : 40)) + gapBefore(m));
+    this.sizes = sizes;
     let bottom = rows.length;
     for (let h = 0; bottom > 0 && h < (this.listH || 900) + 240; ) h += sizes[--bottom];
     const near = rows.slice(bottom);
@@ -297,7 +306,7 @@ export class ChatList {
     this.rowCount = rows.length + 1;
     const body = v_flex().relative().flex_1().min_h(0).when(this.settling, el => el.opacity(0))
       .on_size_change(size => { this.listH = designPx(size.height, zoom); })
-      .on_mouse_move(e => { this.pointerX = designPx(e.local_position.x, zoom); })
+      .on_mouse_move(e => { this.pointerX = designPx(e.local_position.x, zoom); this.pointerY = designPx(e.local_position.y, zoom); })
       // A wheel or trackpad move toward history lets go of the end at once, before the next measure asks for it again.
       .on_scroll_wheel((e, cx) => { if ((e.delta?.y ?? 0) > 0.5) this.release(cx); })
       .child(v_virtual_list("herdr-chat-messages", rows.length + 1, [...sizes, TAIL], i => i < rows.length ? rows[i].key : "end-of-chat", range => {
@@ -309,7 +318,7 @@ export class ChatList {
             ? h_flex().w_full().justify_center().pl(24).pr(24 + gutter).pt(gapBefore(rows[i])).child(div().w_full().max_w(COLUMN).child(safeRow(row, rows[i], t)))
             : div().w_full().h(TAIL));
         return out;
-      }).track_scroll(this.scroll).on_item_click(onItemClick).size_full())
+      }).track_scroll(this.scroll).on_item_click(onItemClick).when(Boolean(onItemSecondaryClick), el => el.on_item_secondary_click(onItemSecondaryClick)).size_full())
       .when(this.above, el => el.child(fade(t.background, false)))
       .child(fade(t.background, true))
       .when(!empty && Boolean(overlay), el => { const o = overlay(); return o ? el.child(o) : el; })

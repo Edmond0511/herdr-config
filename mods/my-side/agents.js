@@ -202,7 +202,8 @@ export class AgentList {
     const pic = appIcon(a.program, 15, t);
     const title = a.pane_name || detail || (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
-    return h_flex().id(`agent-${a.address}`).h(30).px(8).gap(7).rounded(7).flex_none().items_center()
+    // w_full + min_w(0) + overflow_hidden: the row never grows past its card; the title gives way first.
+    return h_flex().id(`agent-${a.address}`).w_full().min_w(0).overflow_hidden().h(30).px(8).gap(7).rounded(7).flex_none().items_center()
       .when(this.pad > 0, el => el.pl(8 + this.pad))
       .child(mark(t, a.status, byPriority && !a.pinned))
       // The session on screen: a gray well, clearly stronger than its card.
@@ -218,11 +219,10 @@ export class AgentList {
       .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
-        .child(div().min_w(0).max_w(200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
-        )
-      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
-      // A pinned agent from another space says where it lives.
-      .when(a.pinned && a.space !== this.active, el => el.child(div().flex_none().max_w(80).truncate().text_size(10.5).text_color(t.dim).child(a.space_name ?? "")))
+        .child(div().min_w(40).max_w(200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
+        // A pinned agent from another space says where it lives; it shrinks to nothing before the title drops under 40 px.
+        .when(a.pinned && a.space !== this.active, el => el.child(div().min_w(0).max_w(80).truncate().text_size(10.5).text_color(t.dim).child(a.space_name ?? ""))))
+      .when(Boolean(machine), el => el.child(div().flex_none().text_size(10).text_color(t.dim).child(machine)))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
         .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
         .when(!forced, btn => btn.h(18).px(3).rounded(4).cursor_pointer()
@@ -266,6 +266,18 @@ export class AgentList {
       ;
   }
 
+  /** A subagent the chat reported (no terminal of its own): a click shows its session. */
+  chatRow(t, a, { chat: sub, status, lines }, byPriority) {
+    return h_flex().id(`subagent-${a.address}-${sub.id}`).h(26).pl(28 + this.pad).pr(8).rounded(7).flex_none().items_center()
+      .hover(s => s.bg(t.hover)).cursor_pointer().tooltip(`${sub.role} · ${sub.label}`)
+      .on_click(() => run("pane.focus", { pane: a.pane }))
+      .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
+        .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
+        .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
+      .child(div().mr(6).child(mark(t, status, byPriority)))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(sub.label));
+  }
+
   rows(t, rail, spaceId) {
     const all = terminals();
     if (this.persist) this.restorePins(all);
@@ -293,8 +305,12 @@ export class AgentList {
         return [{ terminal: k, status, lines: [...lead, last ? "└" : "├"] }, ...tree(k.address, [...lead, last ? "" : "│"])];
       });
     };
-    const helpers = new Map(list.map(a => [a.address, tree(a.address)]));
-    const nested = new Set([...helpers.values()].flatMap(ks => ks.map(k => k.terminal.address)));
+    // Claude Code's own subagents have no terminal: the chat (my-chat) shares the running ones, listed first.
+    const chatSubs = shared("chat.subagents") ?? {};
+    const fromChat = (address, after) => (chatSubs[address] ?? []).map((sub, i, all) => ({ chat: sub, status: "working",
+      lines: [i === all.length - 1 && !after ? "└" : "├"] }));
+    const helpers = new Map(list.map(a => { const kids = tree(a.address); return [a.address, [...fromChat(a.address, kids.length > 0), ...kids]]; }));
+    const nested = new Set([...helpers.values()].flatMap(ks => ks.filter(k => k.terminal).map(k => k.terminal.address)));
     const status = a => [a.status, ...helpers.get(a.address).map(k => k.status === "done" ? "idle" : k.status)]
       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
     const now = Date.now();
@@ -333,7 +349,7 @@ export class AgentList {
       // Until the person chooses, the layout's option decides; a helper that needs you always shows.
       const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
       return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
-        ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
+        ...(folded ? [] : kids.map(k => k.chat ? this.chatRow(t, a, k, byPriority) : this.subRow(t, a.address, k, shown, listed, byPriority)))];
     });
     const pinned = sidebar ? ordered.filter(({ agent }) => agent.pinned).length : 0;
     if (!pinned) return groups.flat();

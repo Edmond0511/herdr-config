@@ -6,7 +6,7 @@ import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } 
 import { keyRows, splitCode, withCopyRows, stepRows, stepHasBody, withoutRetracted, foldNarration, withExtras, webUrl } from "./model/transcript.js";
 import { replyFromScreen } from "./model/screen-reply.js";
 import { runsWith, switchCommand, tokens, sameModel } from "./model/runs-with.js";
-import { row, duration, TOOL_BUTTON, TOOL_GAP, NOTES_BUTTON, NOTES_SENT, NOTES_GAP, columnWidth, webChipAt } from "./ui/rows.js";
+import { row, duration, TOOL_BUTTON, TOOL_GAP, NOTES_BUTTON, NOTES_SENT, NOTES_GAP, columnWidth, webChipAt, thumbAt } from "./ui/rows.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
 import { diagramFor, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
 import { hasQueuedThumbs, makeQueuedThumbs, thumbsKey } from "./thumbs.js";
@@ -18,12 +18,12 @@ import { openRouting, isRoutingSetup, RoutingSetup } from "./routing-setup.js";
 import { modelList, fetchModels } from "./models.js";
 import { isHeader, terminalHeader } from "./header.js";
 import { designPx, zoomProbe } from "./measure.js";
-import { ChatList, NAV_LANE } from "./components/chat-list.js";
-import { AgentIndex } from "./components/agent-index.js";
+import { ChatList, NAV_LANE, gapBefore } from "./components/chat-list.js";
 import { splitSent, sentPastes } from "./model/pastes.js";
 import { sentVoice } from "./model/voice.js";
-import { previewFile } from "./images.js";
-import { agentsParts } from "./ui/agents-card.js";
+import { previewFile, SENT_DIR } from "./images.js";
+import { isImageMenu, isImageViewer, openImageMenu, openImageViewer, ImageMenu, ImageViewer } from "./components/image-viewer.js";
+import { agentsParts, runningSubagents } from "./ui/agents-card.js";
 import { QuestionCard } from "./components/question-card.js";
 import { Composer } from "./components/composer.js";
 import { Controls } from "./components/controls.js";
@@ -90,10 +90,11 @@ export default class HerdrChat extends View {
   initInner(cx) {
     if (isHeader(props())) { this.asHeader = true; this.hovered = false; return; }
     if (isDiagramViewer(props())) { this.diagram = new DiagramViewer(cx); return; }
+    if (isImageMenu(props())) { this.imageMenu = new ImageMenu(); return; }
+    if (isImageViewer(props())) { this.imageView = new ImageViewer(cx); return; }
     if (isDiffViewer(props())) { this.diffView = new DiffViewer(cx); return; }
     if (isRoutingSetup(props())) { this.routingSetup = new RoutingSetup(cx); return; }
     this.list = new ChatList();
-    this.agentIndex = new AgentIndex();
     this.reader = new SessionReader(this);
     this.agentRuns = new AgentRuns();
     this.commandRuns = new CommandRuns();
@@ -485,6 +486,60 @@ export default class HerdrChat extends View {
         .child(v_flex().w_full().gap(10).child(line(480, 1)).child(line(380, 1))));
   }
 
+  /**
+   * A right-click on an image in the person's message, or on a screenshot the agent viewed, opens its menu (components/image-viewer.js). Rows can't hold
+   * handlers, so the image is found from the press position, mirroring how rows.js lays out the 120 px previews.
+   */
+  imageClick(row, e, gutter, active, cx) {
+    if (row?.kind === "tools" && e.local_position && e.bounds) {
+      const avail = designPx(e.bounds.width, this.zoom) - 48 - gutter, col = Math.min(COLUMN, avail);
+      const x = designPx(e.local_position.x, this.zoom) - 24 - (avail - col) / 2;
+      const img = thumbAt(row, active?.machine, x, designPx(e.bounds.height - e.local_position.y, this.zoom), col);
+      if (img) openImageMenu(img);
+      return;
+    }
+    if (row?.kind !== "message" || row.role !== "user" || !e.local_position || !e.bounds) return;
+    const local = !row.images?.length && row.localImages?.length ? row.localImages : null;
+    const imgs = local ? local.map(rel => ({ files: [appHome() + "/" + rel], name: rel.split("/").pop() }))
+      : (row.images ?? []).map(p => {
+        const pv = previewFile(this.composer.sent, p, active?.machine);
+        return pv ? { files: [...(active?.machine ? [] : [p]), appHome() + "/" + SENT_DIR + "/" + pv], name: p.split(/[\\/]/).pop() } : null;
+      });
+    // A chip (no preview) has another width, so the positions below would be wrong.
+    if (!imgs.length || imgs.some(x => !x)) return;
+    const SIDE = 120, STEP = SIDE + 8;
+    const x = designPx(e.local_position.x, this.zoom), y = designPx(e.local_position.y, this.zoom) - gapBefore(row);
+    const avail = designPx(e.bounds.width, this.zoom) - 48 - gutter, col = Math.min(COLUMN, avail);
+    const right = 24 + (avail - col) / 2 + col, perLine = Math.max(1, Math.floor((col + 8) / STEP));
+    const line = Math.floor(y / STEP), fromRight = Math.floor((right - x) / STEP);
+    if (y < 0 || y - line * STEP > SIDE || right - x < 0 || right - x - fromRight * STEP > SIDE) return;
+    const start = line * perLine, count = Math.min(perLine, imgs.length - start), at = start + count - 1 - fromRight;
+    if (count <= 0 || at < start) return;
+    const img = imgs[at];
+    cx.spawn(async () => {
+      let file = img.files.at(-1);
+      for (const f of img.files) if ((await exec("test", ["-f", f]).catch(() => null))?.code === 0) { file = f; break; }
+      openImageMenu({ file, name: img.name });
+    });
+  }
+
+  /**
+   * The current turn's running subagents (its last agents card, if no message of the person's came after it), shared so
+   * the sidebar (my-side) can list them under this session. Written only when they change: setShared redraws every mod.
+   */
+  publishSubagents(active, rows, working) {
+    if (!active?.address) return;
+    let at = rows.length - 1;
+    while (at >= 0 && rows[at].kind !== "agents" && !(rows[at].kind === "message" && rows[at].role === "user")) at--;
+    const list = at >= 0 && rows[at].kind === "agents" ? runningSubagents(rows[at], this.agentRuns, working) : [];
+    const sig = JSON.stringify(list);
+    if (sig === this.subagentsSig && active.address === this.subagentsFor) return;
+    this.subagentsSig = sig; this.subagentsFor = active.address;
+    const all = { ...(shared("chat.subagents") ?? {}) };
+    if (list.length) all[active.address] = list; else delete all[active.address];
+    setShared("chat.subagents", all);
+  }
+
   render(cx) {
     if (this.initError) return div().p(20).text_color(theme().blocked).child(`herdr-chat init error: ${this.initError}`);
     try { return this.renderInner(cx); }
@@ -861,6 +916,8 @@ export default class HerdrChat extends View {
    */
   switchModel(active, item, cx) {
     const target = String(item.text ?? "");
+    const look = runsWith(this.reader.session.meta, withCatalog(active.harness, active.address));
+    this.modelPick = { key: this.key, logged: look.model?.id, value: this.modelLike(look, item.key ?? target), at: Date.now() };
     this.note = `Switching to ${target}…`;
     cx.notify();
     // The click's cx is gone once anything is awaited: the whole switch runs as a task with its own.
@@ -882,13 +939,16 @@ export default class HerdrChat extends View {
       if (answer?.model) {
         // The terminal is the truth: say so when it landed somewhere other than what was picked.
         const got = modelKey(answer.model), want = modelKey(target);
+        if (this.modelPick) this.modelPick.value = this.modelLike(runsWith(this.reader.session.meta, withCatalog(active.harness, active.address)), answer.model);
         this.note = got === want || sameModel(answer.model, item.key) ? null : `The terminal switched to ${answer.model}, not ${target}.`;
         cx.notify();
         return;
       }
+      this.modelPick = null;
       this.note = answer?.why || `Couldn't switch to ${target}.`;
       cx.notify();
     } catch (e) {
+      this.modelPick = null;
       this.note = String(e?.message ?? e);
       cx.notify();
     }
@@ -957,7 +1017,16 @@ export default class HerdrChat extends View {
    */
   modelNow(active, look) {
     const label = active ? labelsOf(active.address).model : null;
-    if (!label) return look?.model ?? null;
+    if (!label) {
+      // A model just picked in the chat shows at once, until the log has a reply that names the model.
+      const p = this.modelPick;
+      return p && p.key === this.key && p.logged === look?.model?.id && Date.now() - p.at < 600000 ? p.value : look?.model ?? null;
+    }
+    return this.modelLike(look, label);
+  }
+
+  /** The listed model a label or name stands for, else the label as given. */
+  modelLike(look, label) {
     const plain = (s) => String(s ?? "").toLowerCase().replace(/\s*\(.*?\)\s*/g, "").replace(/\[[^\]]*\]$/, "").replace(/^claude\s+/, "").trim();
     const hit = (look?.models ?? []).find(m => sameModel(m.id, label) || plain(m.name) === plain(label));
     return hit ? { id: hit.id, name: hit.name } : { id: label, name: label };
@@ -1102,6 +1171,8 @@ export default class HerdrChat extends View {
   renderInner(cx) {
     if (this.asHeader) return terminalHeader(this);
     if (this.diagram) return this.diagram.render(cx);
+    if (this.imageMenu) return this.imageMenu.render(cx);
+    if (this.imageView) return this.imageView.render(cx);
     if (this.diffView) return this.diffView.render(cx);
     if (this.routingSetup) return this.routingSetup.render(cx);
     const t = theme();
@@ -1131,8 +1202,9 @@ export default class HerdrChat extends View {
     }
     if (steps) expanded.push(...steps);
     rows.splice(0, rows.length, ...expanded);
+    this.publishSubagents(active, rows, working);
     // An agents card goes into the list as its parts (ui/agents-card.js), so each clickable piece has a key of its own.
-    const cardCtx = { t, open: this.reader.session.open, working, runs: this.agentRuns, tags: this.composer.routes.tags, agentActions: this.agentActions, flash: this.agentIndex.flashKey() };
+    const cardCtx = { t, open: this.reader.session.open, working, runs: this.agentRuns, tags: this.composer.routes.tags, agentActions: this.agentActions };
     const commandCtx = { t, open: this.reader.session.open, working, runs: this.commandRuns, expanded: this.agentRuns.expanded };
     rows.splice(0, rows.length, ...rows.flatMap(r => r.kind === "agents" ? agentsParts(r, cardCtx) : r.kind === "commands" ? commandsParts(r, commandCtx) : [r]));
     // The navigator (chat-list.js) floats 14 px in from the right and is 34 px wide. Once the centred column's side margin
@@ -1145,9 +1217,6 @@ export default class HerdrChat extends View {
       this.backdropSlow = !empty;
       cx.timer.after(0, () => this.backdrop.set_props(this.backdropProps()));
     }
-    // The pinned subagents (components/agent-index.js): at the window's bottom left when there's room beside the reply
-    // box, else over the list's bottom left.
-    const indexLeft = this.columnBox().left, indexAt = this.agentIndex.placeAt(indexLeft);
     const { body, measure } = this.list.render(cx, {
       rows, empty, t, inner, gutter, zoom: this.zoom, beforeScroll: () => this.noticeVisit(),
       // An agents card grows as its subagents report back: measured again whenever what's read of them changes.
@@ -1173,6 +1242,12 @@ export default class HerdrChat extends View {
         }
         if (row?.kind === "files") { openDiff(row, target()?.address); return; }
         if (row?.kind === "compact") { if (row.summary) { this.reader.session.open[key] = !this.reader.session.open[key]; cx.notify(); } return; }
+        // A screenshot the agent viewed: the image viewer, with copy and save.
+        if (row?.kind === "tools") {
+          const width = Math.floor(this.width), col = columnWidth(width, gutter), left = 24 + (width - 50 - gutter - col) / 2;
+          const img = thumbAt(row, active?.machine, (this.list.pointerX ?? -1) - left, this.list.pointerFromBottom(rows.indexOf(row)) ?? -1, col);
+          if (img) { openImageViewer(img); return; }
+        }
         if (row?.kind === "web") { this.webClick(rows, row, gutter, cx); return; }
         if (row?.kind === "diagram-tools") { this.diagramTool(key, row, this.diagramButtonAt(this.list.pointerX), cx); return; }
         if (row?.kind === "agents-part") { this.agentPartClick(row, cx); return; }
@@ -1186,13 +1261,10 @@ export default class HerdrChat extends View {
         const opens = row?.kind === "tools" || (row?.kind === "step" && (this.reader.session.open[key] || stepHasBody(row.call)));
         if (opens) { this.reader.session.open[key] = !this.reader.session.open[key]; cx.notify(); }
       },
+      onItemSecondaryClick: (key, e, cx) => this.imageClick(rows.find(r => r.key === key), e, gutter, active, cx),
       canJump: !cardShown && active?.status !== "blocked",
-      // The subagents pinned beside the transcript: a timeline in the left gutter, or a peek drawer when it's narrow.
-      overlay: indexAt === "list" ? () => this.agentIndex.render(t, { rows, list: this.list, left: indexLeft, height: this.list.listH }) : null,
     });
     const status = this.status(t, active);
-    // The question card takes the whole line; otherwise the git buttons share it with the status, at its right.
-    const gitButtons = cardShown ? null : this.git.render(t, active);
     const plan = cardShown ? null : this.extras.planStrip(t);
     return v_flex().id("herdr-chat-root").relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
@@ -1221,13 +1293,8 @@ export default class HerdrChat extends View {
         .when(this.backdropShown && !empty, el => el.bg(t.background).rounded_b(10))
         .when(Boolean(plan), el => el.child(div().w_full().max_w(COLUMN).child(plan)))
         .child(h_flex().w_full().max_w(COLUMN).min_h(24).gap(8).items_center()
-          .child(div().flex_1().min_w(0).child(status ?? div().w_full().h(24)))
-          .when(Boolean(gitButtons), el => el.child(gitButtons)))
-        .child(this.composer.render(t, active, this.controls.bar(t, active))))
-      .when(!empty && indexAt === "window", el => {
-        const index = this.agentIndex.render(t, { rows, list: this.list, left: indexLeft, height: this.list.listH });
-        return index ? el.child(index) : el;
-      });
+          .child(div().flex_1().min_w(0).child(status ?? div().w_full().h(24))))
+        .child(this.composer.render(t, active, this.controls.bar(t, active))));
   }
 }
 

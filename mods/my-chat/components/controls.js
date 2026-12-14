@@ -263,6 +263,7 @@ export class Controls {
       .when(Boolean(brand(active.harness?.id, active.program, 14, t)), el => el.child(brand(active.harness?.id, active.program, 14, t)))
       .child(plainName(prettyModel(now.name)))
       .child(div().text_color(t.dim).child(EFFORT_SHORT[effort] ?? effort))
+      .when(look.fast, el => el.child(div().text_color(AMBER).child("Fast")))
       .child(icon("chevron-down", 12, t.dim));
     const q = this.search.value().trim().toLowerCase();
     const own = active.harness?.id ?? "claude-code";
@@ -288,13 +289,13 @@ export class Controls {
         .when(Boolean(m.big), el => el.child(div().text_size(11.5).text_color(t.dim).child(`${m.big} context`)))
         .when(on, el => el.child(icon("check", 15, t.muted)));
     });
-    const fast = this.button(t, "fast", h_flex().gap(6).items_center().child(icon("zap", 14, t.muted)).child("Fast"),
-      "Toggle fast mode", (_e, cx) => {
-        cx.stop_propagation(); h.menu = null;
+    const fastOn = own === "codex" ? Boolean(this.codexFast) : look.fast;
+    const fast = this.toggle(t, "fast", h_flex().gap(6).items_center().child(icon("zap", 14, fastOn ? AMBER : t.muted)).child("Fast"),
+      fastOn, "Toggle fast mode", (_e, cx) => {
+        h.menu = null;
         if (own === "codex") { this.codexFast = !this.codexFast; this.codexSet(active, { serviceTier: this.codexFast ? "priority" : null }, this.codexFast ? "Fast" : "Standard speed", cx); }
         else h.switchTo(active, "/fast", cx);
-      })
-      .h(32).px(12).rounded(9).text_size(13.5).border_1().border_color(t.border);
+      });
     const body = v_flex()
       .child(h_flex().h(46).px(14).gap(10).items_center().border_b(1).border_color(t.border)
         .child(icon("search", 15, t.dim))
@@ -539,6 +540,7 @@ export class Controls {
       .child(brand(own, active.program, 14, t))
       .child(name)
       .child(div().text_color(t.dim).child(effortLabel))
+      .when(Boolean(v.fast), el => el.child(div().text_color(AMBER).child("Fast")))
       .child(icon("chevron-down", 12, t.dim));
     const q = this.search.value().trim().toLowerCase();
     const prov = this.provider?.key === h.key ? this.provider.id : own, foreign = prov !== own;
@@ -589,11 +591,12 @@ export class Controls {
           .children(rows)))
       .child(h_flex().h(54).px(14).gap(10).items_center().border_t(1).border_color(t.border)
         .when(!foreign, el => el
-          .child(div().w(46).flex_none().text_size(13.5).font_medium().text_color(t.foreground).child(effortLabel))
-          .child(slider).child(div().flex_1())
-          .when(Boolean(ultra), f => f.child(ultra))
-          .when(Boolean(fast), f => f.child(fast)))
-        .when(foreign, el => el.child(div().flex_1().text_size(12.5).text_color(t.dim).child("Switching carries this conversation over."))));
+          .child(div().w(70).flex_none().text_size(13.5).font_medium().text_color(t.foreground).child(effortLabel))
+          .child(slider))
+        .when(foreign, el => el.child(div().flex_1().text_size(12.5).text_color(t.dim).child("Switching carries this conversation over."))))
+      .when(!foreign && Boolean(ultra || fast), el => el.child(h_flex().px(14).pb(12).gap(8).items_center()
+        .when(Boolean(ultra), f => f.child(ultra))
+        .when(Boolean(fast), f => f.child(fast))));
     return this.popup(t, "model", trigger, "bottom_right", 456, body);
   }
 

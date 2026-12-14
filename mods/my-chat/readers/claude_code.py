@@ -238,17 +238,27 @@ def parse_claude(path):
 
 def claude_runs_with(lines):
     """What the session runs with, from the newest lines that say it: model, effort and context used (an assistant reply's
-    usage: what its request read), and the permission mode."""
+    usage: what its request read), the permission mode, and fast mode."""
     meta = state["meta"]
     seen_reply = False   # the newest reply in this batch sets the model: /model can change it mid-session
+    seen_fast = False    # a /fast newer than the last reply wins over that reply's speed
+    seen_set = False     # so does a /model: its "Set model to X" names the model before any reply does
     for line in reversed(lines):
+        if not seen_reply and not seen_set and "local-command-stdout>Set model to " in line:
+            s = re.search(r"Set model to `([^`]+)`", line)
+            if s: meta["model_named"], seen_set = s.group(1), True
+        if not seen_fast and "local-command-stdout>Fast mode " in line:
+            f = re.search(r"Fast mode (ON|OFF)", line)
+            if f: meta["fast"], seen_fast = f.group(1) == "ON", True
         if '"type":"assistant"' in line and '"usage"' in line:
             o = loads(line) or {}
             m, u = o.get("message") or {}, (o.get("message") or {}).get("usage") or {}
             if o.get("isSidechain") or str(m.get("model", "")).startswith("<"): continue
             if not seen_reply:
                 meta["model"] = m.get("model")
+                if not seen_set: meta.pop("model_named", None)
                 meta["context"] = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+                if not seen_fast and u.get("speed"): meta["fast"], seen_fast = u.get("speed") == "fast", True
                 seen_reply = True
             # The newest reply sets the model, but some replies leave effort out; keep looking back for it.
             if "effort" not in meta and o.get("effort"): meta["effort"] = o.get("effort")

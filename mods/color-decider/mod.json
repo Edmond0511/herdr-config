@@ -1,0 +1,20 @@
+{
+  "place": "none",
+  "title": "Color decider",
+  "overlay": {
+    "kind": "window",
+    "key": "color-decider",
+    "width": 380,
+    "height": 0.75
+  },
+  "palette": [
+    {
+      "title": "Color decider",
+      "command": "mod.open",
+      "args": {
+        "name": "color-decider"
+      },
+      "words": "theme colors palette recolor"
+    }
+  ]
+}
