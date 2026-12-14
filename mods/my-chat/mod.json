@@ -1,0 +1,30 @@
+{
+  "place": "none",
+  "version": "1.8.1",
+  "source": {
+    "repo": "https://github.com/SimonBystromTableCheck/herdr-mods",
+    "item": "agent-chat",
+    "mod": "my-chat"
+  },
+  "cloned_from": {
+    "name": "agent-chat",
+    "version": "0.1.21"
+  },
+  "palette": [
+    {
+      "title": "Chat: model and effort",
+      "command": "my-chat.model",
+      "words": "model effort fast ultracode switch provider codex claude"
+    },
+    {
+      "title": "Chat: permissions",
+      "command": "my-chat.permissions",
+      "words": "permission approval accept edits plan full access"
+    },
+    {
+      "title": "Chat: context",
+      "command": "my-chat.context",
+      "words": "context tokens usage window"
+    }
+  ]
+}

@@ -1,0 +1,204 @@
+{
+  "_help": [
+    "Route tags: suggested as you type in the agent chat (Tab accepts, # adds one).",
+    "words: whole words or phrases that bring the tag up, any case. questions: true also picks up lines ending in ?, one scout each.",
+    "opens: \"chat\" (every tag by default) runs the brief in the conversation you're in: its lead keeps its model, loads the route skill and hands the stages to the roles. \"tab\" starts a new tab on the lead model below instead; one tag that opens a tab makes the whole message open one.",
+    "lead / effort: the model a new tab starts on (haiku, sonnet, opus, fable or an exact model id) and its effort (low, medium, high, xhigh, max). With several tags the strongest lead wins.",
+    "roles: Agent Router roles that get parts of the work, with a count: scout, reviewer, security, task, sonic. Their models are set with /agent-models.",
+    "locate: true drops this tag's scout when a questions tag already sends scouts. how: the instruction this stage gives the lead. fields: what the stage asks for (write 'Name: value' lines to fill one).",
+    "color: a theme colour (ansi0 to ansi15, accent, blocked, working, done) or #rrggbb. Add your own tags the same way; \"off\": true hides one."
+  ],
+  "tags": {
+    "read": {
+      "what": "Read and explain, no edits",
+      "color": "ansi6",
+      "lead": "sonnet",
+      "effort": "low",
+      "opens": "chat",
+      "words": [
+        "explain",
+        "what does",
+        "walk me through",
+        "summarise",
+        "summarize"
+      ],
+      "roles": {},
+      "fields": [],
+      "how": "Answer from the code. Make no edits."
+    },
+    "research": {
+      "what": "Each question goes to its own scout",
+      "color": "ansi4",
+      "lead": "sonnet",
+      "effort": "medium",
+      "opens": "chat",
+      "questions": true,
+      "words": [
+        "why",
+        "how does",
+        "where",
+        "investigate",
+        "figure out",
+        "find out",
+        "look into",
+        "trace"
+      ],
+      "roles": {
+        "scout": 1
+      },
+      "fields": [],
+      "how": "Send one scout per question below, all in one message so they run in parallel, then work from their reports."
+    },
+    "fix": {
+      "what": "Small bug fix",
+      "color": "ansi1",
+      "lead": "sonnet",
+      "effort": "medium",
+      "opens": "chat",
+      "locate": true,
+      "words": [
+        "bug",
+        "bugs",
+        "fix",
+        "broken",
+        "crash",
+        "crashes",
+        "regression",
+        "not working",
+        "doesn't work",
+        "fails",
+        "failing"
+      ],
+      "roles": {
+        "scout": 1
+      },
+      "fields": [
+        "Symptom",
+        "Expected"
+      ],
+      "how": "Fix it yourself. If you don't know where the code is, send the scout to find it first."
+    },
+    "refactor": {
+      "what": "You plan it, sonic makes the edits",
+      "color": "ansi5",
+      "lead": "opus",
+      "effort": "high",
+      "opens": "chat",
+      "words": [
+        "refactor",
+        "rename",
+        "extract",
+        "split up",
+        "clean up",
+        "consolidate",
+        "dedupe"
+      ],
+      "roles": {
+        "sonic": 2,
+        "reviewer": 1
+      },
+      "fields": [
+        "Scope"
+      ],
+      "how": "Plan the change yourself. Hand the mechanical edits to sonic in batches, each with the exact files and edits."
+    },
+    "perf": {
+      "what": "Measure, find the hot path, optimise",
+      "color": "ansi3",
+      "lead": "opus",
+      "effort": "high",
+      "opens": "chat",
+      "words": [
+        "slow",
+        "perf",
+        "performance",
+        "latency",
+        "memory",
+        "jank",
+        "faster",
+        "speed up",
+        "optimise",
+        "optimize"
+      ],
+      "roles": {
+        "scout": 1,
+        "reviewer": 1
+      },
+      "fields": [
+        "Metric",
+        "Baseline",
+        "Target"
+      ],
+      "how": "Measure a baseline first. Send the scout to map the hot path, optimise, then measure again."
+    },
+    "ux": {
+      "what": "UI variants side by side",
+      "color": "ansi2",
+      "lead": "opus",
+      "effort": "high",
+      "opens": "chat",
+      "words": [
+        "ui",
+        "ux",
+        "design",
+        "layout",
+        "mockup",
+        "mockups",
+        "variants",
+        "spacing",
+        "styling"
+      ],
+      "roles": {
+        "scout": 1,
+        "task": 3
+      },
+      "fields": [
+        "Screens"
+      ],
+      "how": "Send the scout to list the existing components and styles, then build one variant per task agent, in parallel."
+    },
+    "review": {
+      "what": "A reviewer checks the diff",
+      "color": "ansi7",
+      "lead": "sonnet",
+      "effort": "low",
+      "opens": "chat",
+      "words": [
+        "review",
+        "diff",
+        "pr",
+        "code review"
+      ],
+      "roles": {
+        "reviewer": 1
+      },
+      "fields": [],
+      "how": "When the work is done, send the reviewer over the diff (git diff) and fix what it confirms."
+    },
+    "security": {
+      "what": "Read-only vulnerability review",
+      "color": "blocked",
+      "lead": "sonnet",
+      "effort": "low",
+      "opens": "chat",
+      "words": [
+        "security",
+        "auth",
+        "token",
+        "tokens",
+        "xss",
+        "injection",
+        "csrf",
+        "secret",
+        "secrets",
+        "permissions",
+        "vulnerability"
+      ],
+      "roles": {
+        "security": 1
+      },
+      "fields": [],
+      "how": "When the work is done, send the security reviewer over the changed paths (read-only) and fix what it confirms."
+    }
+  }
+}
