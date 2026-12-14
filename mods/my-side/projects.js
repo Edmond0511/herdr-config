@@ -1,27 +1,15 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, appHome, hc, machines, notify, panes, run, spaces } from "herdr";
+import { agents, machines, panes, run, spaces } from "herdr";
 import { letterMark, markFill, place } from "./spaces.js";
 import { mark } from "./agents.js";
 
 const CARD = "#ffffff08", CARD_ACTIVE = "#ffffff0f", ROW_HOVER = "#ffffff0d";
 
-/**
- * A native chat in a new tab of space `w`, in its folder: my-chat's bridge in a kept core terminal. Herdr adopts it by
- * its labels (an unknown tab id makes a new tab), and my-chat knows it as native by `my-chat.native`.
- */
-export async function newChat(cx, w, { folder: at, resume } = {}) {
-  const id = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const dir = `${appHome()}/data/my-chat/native/${id}`, folder = at || place(w, panes()) || w.folder;
-  const tab = "tb" + Array.from({ length: 32 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
-  const r = await hc(["run", "--bg", "--json", "--keep", "--label", `herdr.space=${w.id}`, "--label", `herdr.tab=${tab}`,
-    "--label", `my-chat.native=${dir}`, "--cwd", folder, "--", "python3", "-I", `${appHome()}/mods/my-chat/bridge/bridge.py`,
-    "--dir", dir, "--cwd", folder, ...(resume ? ["--resume", resume] : [])]);
-  if (r.code !== 0) { notify({ title: "Couldn't start a chat", body: (r.stderr || r.stdout || "").trim(), level: "error" }); return; }
-  run("space.select", { id: w.id });
-  // Herdr adopts the terminal's tab a moment after hc returns.
-  for (let i = 0; i < 50 && !spaces().some(p => p.tabs.some(t => t.id === tab)); i++) await cx.sleep(100);
-  run("tab.select", { id: tab });
+/** Claude Code in a new terminal tab of space `w`, in its folder: the chat and the terminal views both work. */
+function newSession(w) {
+  const folder = place(w, panes()) || w.folder;
+  run("tab.new", { space: w.id, ...(folder ? { folder } : {}), argv: ["claude"] });
 }
 
 // One flat list, Orca style: each space with its sessions under it, sub-agents nested below those.
@@ -61,7 +49,7 @@ export class ProjectTree {
       .when(this.hovered === w.id, el => el.child(div().id(`space-chat-${w.id}`).p(3).rounded(4)
         .flex_none().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .tooltip("New chat here")
-        .on_click((_e, cx) => { cx.stop_propagation(); cx.spawn(async cx => newChat(cx, w)); })
+        .on_click((_e, cx) => { cx.stop_propagation(); newSession(w); })
         .child(svg("mods/workspace-chrome/square-pen.svg").size(12))))
       .when(sessions && (folded || this.hovered === w.id), el => el.child(div().id(`space-fold-${w.id}`).p(3).rounded(4)
         .flex_none().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
