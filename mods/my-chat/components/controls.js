@@ -2,6 +2,7 @@ import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex, Popup, Input, InputState } from "gpui-base";
 import { panes, spaces, pickFiles, knownAgents, readTextFile, writeTextFile, home, run, watchFolder, appHome, shared, setShared } from "herdr";
 import { mkdir } from "fs/promises";
+import { saveLineage, dropLineage } from "../model/lineage.js";
 import { pressKeys, readScreen, sendMessage, target } from "../terminal-fix3.js";
 import { ask as askBridge, readState as readBridgeState, startChat } from "../bridge.js";
 import { askDaemon } from "./session-reader.js";
@@ -111,7 +112,7 @@ export class Controls {
   startWith(active, prov, m, cx) {
     const h = this.host, p = PROVIDERS.find(x => x.id === prov), pane = panes().find(x => x.pane === active.pane);
     if (!p || !pane) return;
-    const body = conversation(h.reader.session.messages, 200000), own = active.harness?.id ?? "claude-code";
+    const carried = h.carriedRows(), body = conversation(carried, 200000), own = active.harness?.id ?? "claude-code";
     const from = PROVIDERS.find(x => x.id === own)?.label ?? "the earlier agent";
     h.note = `Switching to ${p.label}…`;
     cx.notify();
@@ -130,6 +131,8 @@ export class Controls {
       for (let i = 0; i < 30 && !fresh; i++) { await cx.sleep(100); fresh = panes().find(x => x.tab === pane.tab && !before.has(x.pane)); }
       if (!fresh) { h.note = `Couldn't start ${p.label}.`; cx.notify(); return; }
       if (file) setShared("herdr-chat.handoff", { ...(shared("herdr-chat.handoff") ?? {}), [pane.tab]: { file, from, old: active.address } });
+      // The conversation so far stays in view above a divider, read from memory so it doesn't blink while the new agent starts.
+      if (carried.length) h.history = await saveLineage(pane.tab, active.address, carried, { id: own, label: from }, { id: p.id, label: p.label }).catch(() => null);
       run("pane.close", { pane: pane.pane });
       h.note = file ? `Switched to ${p.label}. Your conversation so far goes with your next message.` : `Switched to ${p.label}.`;
       cx.notify();
@@ -540,9 +543,10 @@ export class Controls {
     const h = this.host, pane = panes().find(x => x.pane === active.pane);
     const space = spaces().find(sp => sp.tabs.some(tb => tb.id === pane?.tab));
     if (!space || !pane) return;
-    const body = conversation(h.reader.session.messages, 64000);
+    const carried = h.carriedRows(), body = conversation(carried, 64000);
     const handoff = body ? `${HANDOFF_START}\n\n${body}\n\n${HANDOFF_END}` : null;
     const label = PROVIDERS.find(p => p.id === prov)?.label ?? prov, v = this.nview();
+    const own = v.provider ?? "claude-code", fromLabel = PROVIDERS.find(p => p.id === own)?.label ?? own;
     // Switching back before anything was sent here restores the chat it came from, as Orca keeps the old session.
     const back = v.came_from?.provider === prov && !v.sent && v.came_from.session_id;
     h.note = `Switching to ${label}…`;
@@ -551,6 +555,9 @@ export class Controls {
       try {
         await startChat({ provider: prov, space: space.id, tab: pane.tab, folder: pane.cwd ?? space.folder, permission: v.permission,
           ...(back ? { resume: v.came_from.session_id } : { model: m.switchTo ?? m.id, handoff, from: `${v.provider ?? "claude-code"}:${v.session_id ?? ""}` }) });
+        // The conversation so far stays in view above a divider; switching back to the session it came from drops it.
+        if (back) dropLineage(pane.tab);
+        else if (carried.length) h.history = await saveLineage(pane.tab, active.address, carried, { id: own, label: fromLabel }, { id: prov, label });
         await askBridge(active, { op: "stop" });
         h.note = back ? `Back on ${label}, where you left off.` : handoff ? `Switched to ${label}. Your conversation so far goes with your next message.` : null;
       } catch (e) { h.note = String(e?.message ?? e); }

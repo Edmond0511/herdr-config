@@ -1,6 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { set_theme, v_flex, h_flex, Popup } from "gpui-base";
 import { panes, focused, props, hc, run, exec, theme, shared, setShared, spaces, appHome, readTextFile, window as appWindow, nextCommand } from "herdr";
+import { lineageFor, readLineage, keepable } from "./model/lineage.js";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn, ICONS } from "./common.js";
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal-fix3.js";
 import { keyRows, splitCode, withCopyRows, stepRows, stepHasBody, withoutRetracted, foldNarration, withExtras, webUrl } from "./model/transcript.js";
@@ -1169,6 +1170,32 @@ export default class HerdrChat extends View {
     if (sign !== this.activitySign) { this.activitySign = sign; this.stirBackdrop(); }
   }
 
+  /**
+   * The conversation this tab had before it moved to another provider (model/lineage.js), shown above the current
+   * agent's: read once per switch, and kept by the switch itself so nothing blinks while the new agent starts.
+   */
+  earlierRows(active, cx) {
+    const tab = active?.pane ? panes().find(p => p.pane === active.pane)?.tab : null;
+    const line = lineageFor(tab);
+    if (!line || line.old === active.address) { this.earlier = []; return this.earlier; }
+    if (this.history?.file !== line.file && this.historyLoading !== line.file) {
+      this.historyLoading = line.file;
+      cx.spawn(async cx => {
+        const rows = await readLineage(line.file);
+        this.history = { file: line.file, rows };
+        this.historyLoading = null;
+        cx.notify();
+      });
+    }
+    this.earlier = this.history?.file === line.file ? this.history.rows : [];
+    return this.earlier;
+  }
+
+  /** What a switch to another provider keeps in view: the earlier conversation shown now and this agent's messages. */
+  carriedRows() {
+    return keepable([...(this.earlier ?? []), ...this.reader.session.messages]);
+  }
+
   renderInner(cx) {
     if (this.asHeader) return terminalHeader(this);
     if (this.diagram) return this.diagram.render(cx);
@@ -1180,15 +1207,18 @@ export default class HerdrChat extends View {
     const active = target();
     if (chatKey(active) !== this.key) this.switchSession(active, chatKey(active));
     const shown = withoutRetracted(this.reader.session.messages, this.retracted?.key === this.key ? this.retracted.text : null);
+    const earlier = this.earlierRows(active, cx);
     if (!shown.retracted && this.retracted?.key === this.key) this.retracted = null;
     // Prompts queued in the agent and not yet delivered: shown at the end, dimmed, until the log delivers them.
     const queuedRows = (this.reader.session.queued ?? []).map(text => ({ kind: "message", role: "user", phase: "queued", text }));
     const working = active?.status === "working";
     // One answer to whether the question card shows: it, the git buttons, the plan strip and the jump button agree.
     const cardShown = this.card.shows(active);
-    const rows = [...this.commandRows(this.agentRows(this.splitRows([...this.withStream(this.withPending(this.withScreenReply(shown.rows))), ...queuedRows], working)), working)]
+    const rows = [...this.commandRows(this.agentRows(this.splitRows([...earlier, ...this.withStream(this.withPending(this.withScreenReply(shown.rows))), ...queuedRows], working)), working)]
       .filter(r => (r.kind !== "files" || shared("workflow.files-row") !== false)
         && (r.kind !== "web" || shared("workflow.web-chips") !== false));
+    // A reply's copy row belongs above the divider that follows it.
+    for (let i = 0; i < rows.length - 1; i++) if (rows[i].kind === "switch" && rows[i + 1].kind === "copy") [rows[i], rows[i + 1]] = [rows[i + 1], rows[i]];
     if (this.note) rows.push({ kind: "note", text: this.note });
     const empty = rows.length === 0 || (rows.length === 1 && rows[0].kind === "note" && !this.reader.session.messages.length);
     keyRows(rows);
