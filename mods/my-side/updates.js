@@ -56,17 +56,26 @@ export class ProviderUpdates {
   render(t, narrow) {
     const list = pending();
     const label = list.length === 1 ? `${list[0].name} update` : `${list.length} CLI updates`;
-    const open = () => openOverlay({ mod: "my-side", kind: "popup", width: 420, height: 76 + 76 * list.length,
-      props: { menu: "updates" } });
+    const width = 420, height = 76 + 76 * list.length;
+    // Anchored to the banner, not the pointer: above it, or beside it on the rail.
+    const press = e => { if (e.bounds) this.bounds = e.bounds; };
+    const open = () => {
+      const b = this.bounds;
+      // `at` and bounds are window px; the popup's size is scaled by zoom.
+      const drawn = height * (settings().zoom ?? 1);
+      const at = !b ? "pointer" : narrow ? { x: b.x + b.width + 4, y: b.y + b.height - drawn }
+        : { x: b.x, y: b.y - drawn - 4 };
+      openOverlay({ mod: "my-side", kind: "popup", width, height, at, props: { menu: "updates" } });
+    };
     const glyph = svg("mods/my-side/icons/download.svg").size(15).flex_none();
     if (narrow) return h_flex().id("provider-updates").h(28).flex_none().items_center().justify_center()
       .child(h_flex().size(26).relative().items_center().justify_center().rounded(7).cursor_pointer()
         .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(label)
-        .on_click(open).child(glyph)
+        .on_mouse_down("left", press).on_click(open).child(glyph)
         .child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.accent)));
     return h_flex().id("provider-updates").h(34).flex_none().mx(8).my(6).px(10).gap(9).items_center().rounded(8)
       .bg(t.hover).text_size(12.5).text_color(t.foreground).hover(s => s.bg(t.selected)).cursor_pointer()
-      .on_click(open).child(glyph).child(div().flex_1().min_w(0).truncate().child(label));
+      .on_mouse_down("left", press).on_click(open).child(glyph).child(div().flex_1().min_w(0).truncate().child(label));
   }
 }
 
