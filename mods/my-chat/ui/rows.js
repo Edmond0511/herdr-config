@@ -590,6 +590,20 @@ function compactRow(m, { t, open }) {
       .child(markdown(`compact-body-${m.key}`, m.summary, t))));
 }
 
+/** Where the chat moved to another provider: the messages above are the earlier agent's, kept in view. */
+function switchRow(m, { t }) {
+  const mark = (id, color) => id === "claude-code" ? icon("claude", 13, "#D97757") : id === "codex" ? icon("openai", 13, color) : null;
+  const rule = () => div().flex_1().h(1).bg(t.border);
+  const pill = h_flex().flex_none().h(26).px(10).gap(6).items_center()
+    .tooltip(`This chat moved from ${m.from} to ${m.to}. ${m.to} has the conversation above as context.`)
+    .when(Boolean(mark(m.fromId, t.dim)), el => el.child(mark(m.fromId, t.dim)))
+    .child(div().text_size(12.5).text_color(t.dim).child(m.from))
+    .child(div().text_size(12).text_color(t.dim).child("→"))
+    .when(Boolean(mark(m.toId, t.foreground)), el => el.child(mark(m.toId, t.foreground)))
+    .child(div().text_size(12.5).font_medium().text_color(t.foreground).child(m.to));
+  return h_flex().w_full().py(12).gap(10).items_center().child(rule()).child(pill).child(rule());
+}
+
 function messageRow(m, { t, width, sent, machine, sendQueued, repo, tags, routes, sentPastes, sentVoice, open }) {
   if (m.role === "user") {
     const room = Math.min(620, Math.round(Math.min(COLUMN, (width ?? COLUMN) - 48) * 0.85));
@@ -697,6 +711,7 @@ export function row(m, ctx) {
     : m.kind === "files" ? filesRow(m, ctx)
     : m.kind === "web" ? webRow(m, ctx)
     : m.kind === "compact" ? compactRow(m, ctx)
+    : m.kind === "switch" ? switchRow(m, ctx)
     : messageRow(m, ctx);
   return body;
 }

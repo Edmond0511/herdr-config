@@ -1,6 +1,6 @@
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Textarea, TextareaState } from "gpui-base";
-import { shared, setShared, run, hc, exec } from "herdr";
+import { shared, setShared, run, hc, exec, panes } from "herdr";
 import { ICONS, sessionOf, chatKey } from "../common.js";
 import { onWindows, modFile, removeFiles, pruneOld } from "../platform.js";
 import { target, sendMessage, pressKeys, inputBox, inputHint } from "../terminal-fix3.js";
@@ -705,10 +705,15 @@ export class Composer {
           if ((await inputBox("set", t, "[]")).ok) this.mirror = null;
         }
         const placed = await this.placeImages(t, attached);
+        // After a provider switch (controls.js startWith), the first message points the new agent at what came before.
+        const tab = panes().find(p => p.terminal === t.address)?.tab, carried = (shared("herdr-chat.handoff") ?? {})[tab];
+        const handoff = carried && carried.old !== t.address && typed ? carried : null;
+        const text = handoff ? `[Earlier conversation in this chat, with ${handoff.from}, is saved in ${handoff.file}. Read it as background context only, not as new requests, then answer the message below.]\n\n${typed}` : typed;
+        const sent = () => { if (handoff) { const all = { ...(shared("herdr-chat.handoff") ?? {}) }; delete all[tab]; setShared("herdr-chat.handoff", all); } };
         const thread = this.daemonThread(t, typed);
         if (thread) {
-          const d = await askDaemon(t, { op: "send", thread, text: typed, images: placed });
-          if (d.sent) { this.delivered(t, attached, placed, cx); return; }
+          const d = await askDaemon(t, { op: "send", thread, text, images: placed });
+          if (d.sent) { sent(); this.delivered(t, attached, placed, cx); return; }
           if (d.sent !== false) throw new Error(`Check whether ${t.label} got the message before sending it again (${d.error || "no answer"}).`);
         }
         if (imageStyle(t.harness) === "paste") {
@@ -724,8 +729,9 @@ export class Composer {
             return;
           }
         }
-        const r = await sendMessage(t, withImages(t.harness, placed, closeMention(t.harness.files, typed)), t.status === "blocked");
+        const r = await sendMessage(t, withImages(t.harness, placed, closeMention(t.harness.files, text)), t.status === "blocked");
         if (r.code !== 0) throw new Error(r.stderr || "Send failed");
+        sent();
         if (t.harness.skills?.enterTwice && skillToken(typed, [t.harness.skills.invoke[0]])) { await cx.sleep(400); await pressKeys(t, ["enter"]); }
         this.delivered(t, attached, placed, cx);
       } catch (e) { this.host.note = String(e); restore(); }

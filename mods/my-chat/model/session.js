@@ -60,7 +60,9 @@ function parseTagged(r, line) {
   } else if (tag === "M") {
     const [role, phase, text = "", images] = rest.split("|");
     let body = decodeURIComponent(text);
-    if (role === "user") body = body.replace(/^\s*<hc from="[^"]*"[^>]*>([\s\S]*?)<\/hc>\s*$/, "$1");
+    if (role === "user") body = body.replace(/^\s*<hc from="[^"]*"[^>]*>([\s\S]*?)<\/hc>\s*$/, "$1")
+      // The pointer a provider switch puts on the first message (composer.js) is for the agent, not the bubble.
+      .replace(/^\s*\[Earlier conversation in this chat, with [^\]]*? then answer the message below\.\]\s*/, "");
     const m = { kind: "message", role, phase, text: body };
     if (images) m.images = JSON.parse(decodeURIComponent(images));
     r.added.push(m);
