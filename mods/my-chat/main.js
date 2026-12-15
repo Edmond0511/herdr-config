@@ -141,6 +141,7 @@ export default class HerdrChat extends View {
       this.noticeActivity();
       const t = target();
       if (t && chatKey(t) === this.key) this.composer.takeInbox(t, cx);
+      if (t && !t.native && !this.modelNow(t, runsWith(this.reader.session.meta, withCatalog(t.harness, t.address)))) this.controls.noticeStartModel(t, cx);
       this.composer.noticeHint(t, cx);
       this.git.tick(t, cx);
       // Fall back to the moment this view saw the shown agent start working.
