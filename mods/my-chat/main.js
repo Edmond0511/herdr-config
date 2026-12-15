@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { set_theme, v_flex, h_flex, Popup } from "gpui-base";
-import { focused, props, hc, run, exec, theme, shared, setShared, spaces, appHome, readTextFile, window as appWindow, nextCommand } from "herdr";
+import { panes, focused, props, hc, run, exec, theme, shared, setShared, spaces, appHome, readTextFile, window as appWindow, nextCommand } from "herdr";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn, ICONS } from "./common.js";
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal-fix3.js";
 import { keyRows, splitCode, withCopyRows, stepRows, stepHasBody, withoutRetracted, foldNarration, withExtras, webUrl } from "./model/transcript.js";
@@ -244,6 +244,9 @@ export default class HerdrChat extends View {
 
   applyView() {
     const f = focused(), t = target();
+    // A mod pane in the tab (Git Diff opened from Git Panel) lives in the terminal view: show it when it takes focus.
+    const mod = f?.pane && panes().find(p => p.pane === f.pane)?.mod ? f.pane : null;
+    if (mod !== this.modFocus) { this.modFocus = mod; if (mod && shownView() === "chat") showView("terminal"); }
     const focus = `${f?.space ?? ""}:${f?.tab ?? ""}:${t ? sessionOf(t) : "-"}`;
     if (focus === this.viewFocus) return;
     this.viewFocus = focus;
