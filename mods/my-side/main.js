@@ -6,11 +6,13 @@ import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { ProjectTree } from "./projects.js";
 import { History } from "./history.js";
+import { ProviderUpdates, UpdatesPopup, pending } from "./updates.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
 export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
+    if (options?.menu === "updates") { this.menu = new UpdatesPopup(); return; }
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
@@ -18,6 +20,7 @@ export default class SheetSide extends View {
       this.spaces = new SpaceList(cx, persist);
       const sessions = new AgentList(cx, persist);
       this.history = new History(cx, persist);
+      this.updates = new ProviderUpdates(cx, persist);
       this.tree = new ProjectTree(this.spaces, sessions);
       this.scroll = ScrollHandle.new();
     } else if (this.part === "agents") {
@@ -143,7 +146,8 @@ export default class SheetSide extends View {
         })
         .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
         .children(spaceRows))
-      .when(!narrow, el => el.child(this.history.render(t)));
+      .when(!narrow, el => el.child(this.history.render(t)))
+      .when(pending().length > 0, el => el.child(this.updates.render(t, narrow)));
   }
 
   agentList(t, narrow) {
