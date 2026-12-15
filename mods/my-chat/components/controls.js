@@ -275,9 +275,25 @@ export class Controls {
           : div().size(5).rounded_full().bg(i < at ? "#ffffffb3" : GREEN))));
   }
 
+  /**
+   * The model a new session started on, read once off its start-up screen ("Opus 5.5 with medium effort", "GPT-6.1-Sol
+   * medium"), so the chip shows before the first reply names it in the log.
+   */
+  noticeStartModel(active, cx) {
+    const key = active ? `${active.address}:${active.created}` : "";
+    if (!key || this.startModels?.[key] !== undefined) return;
+    (this.startModels ??= {})[key] = null;
+    cx.spawn(async cx => {
+      const screen = (await readScreen(active, 0)) ?? "";
+      const m = /\b(Opus|Sonnet|Haiku|Fable) (\d+(?:\.\d+)?)\b/.exec(screen) ?? /\b(gpt-[\w.-]+)/i.exec(screen);
+      if (m) { this.startModels[key] = m[2] ? `${m[1]} ${m[2]}` : m[1]; cx.notify(); }
+      else delete this.startModels[key];
+    });
+  }
+
   modelPicker(t, active, look) {
-    const h = this.host, now = h.modelNow(active, look);
-    if (!now) return null;
+    const h = this.host, said = this.startModels?.[`${active.address}:${active.created}`];
+    const now = h.modelNow(active, look) ?? (said ? h.modelLike(look, said) : { id: "default", name: "Default" });
     const live = h.liveModels(active);
     // The harness's models carry full names ("Opus 5.5"); the live /model list only aliases ("opus", "sonnet[1m]").
     // An alias the harness knows folds into its model; a [1m] variant keeps its own row; the rest are added as listed.
