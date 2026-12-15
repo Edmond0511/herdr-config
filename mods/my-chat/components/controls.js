@@ -64,12 +64,17 @@ export class Controls {
 
   /** The installed agents (programs.json), for the rail's icons and whether a provider can start here. */
   loadAgents(cx) {
-    if (this.agents) return;
+    if (this.agentsChecked) return;
+    this.agentsChecked = true;
+    // Asking the login shell takes seconds: show the last answer at once and check again behind it.
+    try { this.agents ??= JSON.parse(localStorage.getItem("known-agents") ?? "null"); } catch {}
     cx.spawn(async cx => {
-      const list = await knownAgents().catch(() => []);
+      const list = await knownAgents().catch(() => null);
+      if (!list) { this.agentsChecked = false; return; }
       const by = {};
       for (const p of PROVIDERS) by[p.id] = list.find(a => a.run?.[0] === p.cmd) ?? null;
       this.agents = by;
+      localStorage.setItem("known-agents", JSON.stringify(by));
       cx.notify();
     });
   }
