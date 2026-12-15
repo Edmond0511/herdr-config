@@ -204,6 +204,8 @@ export class ChatList {
 
   /** Another conversation is shown: hidden until its newest messages are measured and in view. */
   reset() {
+    // What was on screen stays up until the new conversation is ready, so a switch never shows an empty list.
+    this.held = this.shown ?? null;
     this.needsScroll = false; this.settling = true; this.pendingCount = -1; this.lastY = null;
     this.follow();
   }
@@ -304,7 +306,9 @@ export class ChatList {
       }
     }
     this.rowCount = rows.length + 1;
-    const body = v_flex().relative().flex_1().min_h(0).when(this.settling, el => el.opacity(0))
+    this.shown = this.settling || !this.following ? null : { rows, sizes, row, t, gutter };
+    if (!this.settling) this.held = null;
+    const list = v_flex().relative().flex_1().min_h(0).when(this.settling, el => el.opacity(0))
       .on_size_change(size => { this.listH = designPx(size.height, zoom); })
       .on_mouse_move(e => { this.pointerX = designPx(e.local_position.x, zoom); this.pointerY = designPx(e.local_position.y, zoom); })
       // A wheel or trackpad move toward history lets go of the end at once, before the next measure asks for it again.
@@ -324,6 +328,7 @@ export class ChatList {
       .when(!empty && Boolean(overlay), el => { const o = overlay(); return o ? el.child(o) : el; })
       .when(!empty && (this.above || !this.following || this.searching), el => el.child(this.navigator(t, canJump)))
       .when(this.searching, el => el.child(this.searchBar(t)));
+    const body = this.settling && this.held ? v_flex().relative().flex_1().min_h(0).child(list).child(this.heldView()) : list;
     const measure = pending.length === 0 ? null : v_flex().id("herdr-chat-measure").absolute().top(0).left(-20000).w(inner)
       .children(pending.map(m => {
         const k = heightKey(m);
@@ -340,5 +345,15 @@ export class ChatList {
           .child(safeRow(row, m, t));
       }));
     return { body, measure };
+  }
+
+  /** The last screen of the conversation shown before a switch, bottom-aligned as it was, drawn over the hidden list. */
+  heldView() {
+    const { rows, sizes, row, t, gutter } = this.held;
+    let from = rows.length;
+    for (let h = 0; from > 0 && h < (this.listH || 900); ) h += sizes[--from];
+    return v_flex().absolute().top(0).left(0).size_full().justify_end().overflow_hidden().pb(TAIL)
+      .children(rows.slice(from).map(m => h_flex().w_full().flex_none().justify_center().pl(24).pr(24 + gutter).pt(gapBefore(m))
+        .child(div().w_full().max_w(COLUMN).child(safeRow(row, m, t)))));
   }
 }
