@@ -20,6 +20,28 @@ function focusAgent(a) {
   run("layout.select", { stack: "chat-view", child: view === "chat" ? "chat-panel" : "terminal-panel" });
 }
 
+/**
+ * agents(), plus agent programs that haven't reported a status (one already running when the core
+ * restarted reports none until relaunched), so their session row still shows, without a status mark.
+ */
+export function sessions() {
+  const reported = agents();
+  const known = new Set(reported.map(a => a.address));
+  const silent = panes().filter(p => p.terminal && !known.has(p.terminal) && (p.program?.agent || p.program?.key in BRANDS));
+  if (!silent.length) return reported;
+  const tabs = new Map(spaces().flatMap(s => s.tabs.map((tab, i) => [tab.id, { space: s, tab, index: i + 1 }])));
+  const labels = new Map(terminals().map(k => [k.address, k.labels ?? {}]));
+  const shown = focused()?.terminal;
+  return [...reported, ...silent.flatMap(p => {
+    const where = tabs.get(p.tab);
+    if (!where) return [];
+    return [{ address: p.terminal, pane: p.pane, space: where.space.id, space_name: where.space.name,
+      tab: p.tab, tab_index: where.index, tab_name: where.tab.name, status: null, since: null, app: null,
+      program: p.program, title: p.title, pane_name: p.name, seq: 0,
+      pinned: Boolean(labels.get(p.terminal)?.["herdr.pinned"]), focused: p.terminal === shown }];
+  })];
+}
+
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
 const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
@@ -321,7 +343,7 @@ export class AgentList {
   rows(t, rail, spaceId) {
     const all = terminals();
     if (this.persist) this.restorePins(all);
-    const list = agents().map(agent => {
+    const list = sessions().map(agent => {
       const request = this.pendingPins.get(agent.address);
       if (!request?.visible) return agent;
       if (request.accepted && agent.pinned === request.pinned) {
