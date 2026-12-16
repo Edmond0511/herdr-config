@@ -1,8 +1,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, machines, panes, run, spaces } from "herdr";
+import { machines, panes, run, spaces } from "herdr";
 import { letterMark, markFill, place } from "./spaces.js";
-import { mark } from "./agents.js";
+import { mark, sessions } from "./agents.js";
 
 const CARD = "#ffffff08", CARD_ACTIVE = "#ffffff0f", ROW_HOVER = "#ffffff0d";
 
@@ -73,7 +73,7 @@ export class ProjectTree {
     const sp = spaces();
     const colors = this.spaceList.colors(sp);
     const counts = new Map();
-    for (const a of agents()) if (!a.pinned) counts.set(a.space, (counts.get(a.space) ?? 0) + 1);
+    for (const a of sessions()) if (!a.pinned) counts.set(a.space, (counts.get(a.space) ?? 0) + 1);
     return [...this.pinnedCard(t), ...this.spaceList.ordered(sp, machines()).flatMap(({ w }) => {
       const sessions = (counts.get(w.id) ?? 0) > 0;
       const open = sessions && !this.folded.has(w.id);
