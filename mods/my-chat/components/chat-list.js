@@ -352,7 +352,8 @@ export class ChatList {
     const { rows, sizes, row, t, gutter } = this.held;
     let from = rows.length;
     for (let h = 0; from > 0 && h < (this.listH || 900); ) h += sizes[--from];
-    return v_flex().absolute().top(0).left(0).size_full().justify_end().overflow_hidden().pb(TAIL)
+    // Opaque: it covers the list below completely, whatever state that list is in.
+    return v_flex().absolute().top(0).left(0).size_full().justify_end().overflow_hidden().pb(TAIL).bg(t.background)
       .children(rows.slice(from).map(m => h_flex().w_full().flex_none().justify_center().pl(24).pr(24 + gutter).pt(gapBefore(m))
         .child(div().w_full().max_w(COLUMN).child(safeRow(row, m, t)))));
   }

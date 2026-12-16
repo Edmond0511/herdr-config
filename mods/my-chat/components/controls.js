@@ -1,8 +1,9 @@
 import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex, Popup, Input, InputState } from "gpui-base";
-import { panes, spaces, pickFiles, knownAgents, readTextFile, writeTextFile, home, run, watchFolder, appHome, shared, setShared } from "herdr";
+import { hc, panes, spaces, pickFiles, knownAgents, readTextFile, writeTextFile, home, run, watchFolder, appHome, shared, setShared } from "herdr";
 import { mkdir } from "fs/promises";
-import { saveLineage, dropLineage } from "../model/lineage.js";
+import { saveLineage, dropLineage, agentKey } from "../model/lineage.js";
+import { shownView, showView } from "../common.js";
 import { pressKeys, readScreen, sendMessage, target } from "../terminal-fix3.js";
 import { ask as askBridge, readState as readBridgeState, startChat } from "../bridge.js";
 import { askDaemon } from "./session-reader.js";
@@ -29,6 +30,8 @@ function brand(id, program, size, t) {
   return programIcon(program, size, t.muted);
 }
 // Providers the model picker can switch a session to: the new one takes over the tab, with the conversation carried.
+// What quits each agent, so another can start in the same shell.
+const QUIT = { "claude-code": "/exit", codex: "/quit" };
 const PROVIDERS = [
   { id: "claude-code", label: "Claude", cmd: "claude", flag: "--model" },
   { id: "codex", label: "Codex", cmd: "codex", flag: "-m" },
@@ -106,14 +109,17 @@ export class Controls {
   }
 
   /**
-   * Moves a terminal session to another provider in the same tab, as T3 and Orca do: the new agent starts beside the old
-   * one, which closes once it's up, and the conversation so far is saved to a file the next chat message points to.
+   * Moves a terminal session to another provider in the same tab, as T3 and Orca do. The conversation so far is saved
+   * (a file the next chat message points to, and the rows kept in view above a divider). Where the agent runs inside a
+   * shell, it quits and the new one starts in that same terminal: no pane is split or closed, so Herdr never flips to the
+   * terminal panel. Otherwise the new agent starts in a split beside it and the old pane closes.
    */
   startWith(active, prov, m, cx) {
     const h = this.host, p = PROVIDERS.find(x => x.id === prov), pane = panes().find(x => x.pane === active.pane);
     if (!p || !pane) return;
     const carried = h.carriedRows(), body = conversation(carried, 200000), own = active.harness?.id ?? "claude-code";
-    const from = PROVIDERS.find(x => x.id === own)?.label ?? "the earlier agent";
+    const from = PROVIDERS.find(x => x.id === own)?.label ?? "the earlier agent", old = agentKey(active);
+    const argv = [p.cmd, p.flag, m.switchTo ?? m.id];
     h.note = `Switching to ${p.label}…`;
     cx.notify();
     cx.spawn(async cx => {
@@ -124,18 +130,45 @@ export class Controls {
         try { await mkdir(dir, { recursive: true }); await writeTextFile(file, `# Earlier conversation in this chat (${from})\n\n${body}\n`, null); }
         catch { file = null; }
       }
+      const view = shownView() ?? "chat";
+      // The chat holds the shown view while agents change, and the new one takes it once Herdr reports it (main.js).
+      h.holdView = true;
+      h.carryView = { tab: pane.tab, old, view, at: Date.now() };
+      h.holdFor = { app: p.id, address: null };
+      const keep = async () => {
+        if (file) setShared("herdr-chat.handoff", { ...(shared("herdr-chat.handoff") ?? {}), [pane.tab]: { file, from, old } });
+        if (carried.length) h.history = await saveLineage(pane.tab, old, carried, { id: own, label: from }, { id: p.id, label: p.label }).catch(() => null);
+      };
+      const done = (note) => { h.holdView = false; h.note = note; cx.notify(); };
+      const info = async () => { try { return JSON.parse((await hc(["get", active.address, "--json"])).stdout); } catch { return null; } };
+      const term = await info();
+      const shell = term?.foreground && term.foreground.pid !== term.pid;
+      if (shell) {
+        h.holdFor.address = active.address;
+        await keep();
+        await hc(["send", active.address, QUIT[own] ?? "/exit"]);
+        let back = false;
+        for (let i = 0; i < 50 && !back; i++) { await cx.sleep(200); const t = await info(); back = t?.foreground?.pid === t?.pid; }
+        if (!back) return done(`${from} didn't quit, so the chat stayed on it.`);
+        // The shell first reports the new agent (OSC 7501, as the bridges do): the old agent's last report would
+        // otherwise name the terminal until the new one reports, and the chat would wait for the wrong agent.
+        await hc(["send", active.address, `printf '\\033]7501;state=idle:app=${prov}\\007'; ${argv.join(" ")}`]);
+        // Hold until Herdr reports the new agent; with none in the tab, the chat would fall back to the terminal.
+        for (let i = 0; i < 100; i++) { await cx.sleep(150); const t = target(); if (t?.address === active.address && t.app === prov) break; }
+        return done(file ? `Switched to ${p.label}. Your conversation so far goes with your next message.` : `Switched to ${p.label}.`);
+      }
       const before = new Set(panes().filter(x => x.tab === pane.tab).map(x => x.pane));
-      run("pane.split", { pane: pane.pane, direction: "right", argv: [p.cmd, p.flag, m.switchTo ?? m.id] });
+      run("pane.split", { pane: pane.pane, direction: "right", argv });
+      showView(view);
       // Close the old agent only once the new one is there, so a failed start never takes the tab with it.
       let fresh = null;
       for (let i = 0; i < 30 && !fresh; i++) { await cx.sleep(100); fresh = panes().find(x => x.tab === pane.tab && !before.has(x.pane)); }
-      if (!fresh) { h.note = `Couldn't start ${p.label}.`; cx.notify(); return; }
-      if (file) setShared("herdr-chat.handoff", { ...(shared("herdr-chat.handoff") ?? {}), [pane.tab]: { file, from, old: active.address } });
-      // The conversation so far stays in view above a divider, read from memory so it doesn't blink while the new agent starts.
-      if (carried.length) h.history = await saveLineage(pane.tab, active.address, carried, { id: own, label: from }, { id: p.id, label: p.label }).catch(() => null);
+      if (!fresh) return done(`Couldn't start ${p.label}.`);
+      await keep();
       run("pane.close", { pane: pane.pane });
-      h.note = file ? `Switched to ${p.label}. Your conversation so far goes with your next message.` : `Switched to ${p.label}.`;
-      cx.notify();
+      showView(view);
+      await cx.sleep(150);
+      done(file ? `Switched to ${p.label}. Your conversation so far goes with your next message.` : `Switched to ${p.label}.`);
     });
   }
 
@@ -280,7 +313,7 @@ export class Controls {
    * medium"), so the chip shows before the first reply names it in the log.
    */
   noticeStartModel(active, cx) {
-    const key = active ? `${active.address}:${active.created}` : "";
+    const key = active ? `${active.address}:${active.created}:${active.app}` : "";
     if (!key || this.startModels?.[key] !== undefined) return;
     (this.startModels ??= {})[key] = null;
     cx.spawn(async cx => {
@@ -292,7 +325,7 @@ export class Controls {
   }
 
   modelPicker(t, active, look) {
-    const h = this.host, said = this.startModels?.[`${active.address}:${active.created}`];
+    const h = this.host, said = this.startModels?.[`${active.address}:${active.created}:${active.app}`];
     const now = h.modelNow(active, look) ?? (said ? h.modelLike(look, said) : { id: "default", name: "Default" });
     const live = h.liveModels(active);
     // The harness's models carry full names ("Opus 5.5"); the live /model list only aliases ("opus", "sonnet[1m]").
@@ -573,7 +606,7 @@ export class Controls {
           ...(back ? { resume: v.came_from.session_id } : { model: m.switchTo ?? m.id, handoff, from: `${v.provider ?? "claude-code"}:${v.session_id ?? ""}` }) });
         // The conversation so far stays in view above a divider; switching back to the session it came from drops it.
         if (back) dropLineage(pane.tab);
-        else if (carried.length) h.history = await saveLineage(pane.tab, active.address, carried, { id: own, label: fromLabel }, { id: prov, label });
+        else if (carried.length) h.history = await saveLineage(pane.tab, agentKey(active), carried, { id: own, label: fromLabel }, { id: prov, label });
         await askBridge(active, { op: "stop" });
         h.note = back ? `Back on ${label}, where you left off.` : handoff ? `Switched to ${label}. Your conversation so far goes with your next message.` : null;
       } catch (e) { h.note = String(e?.message ?? e); }

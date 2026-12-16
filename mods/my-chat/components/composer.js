@@ -15,6 +15,7 @@ import { closeMention } from "../model/files.js";
 import { RouteBar } from "./route-bar.js";
 import { askDaemon } from "./session-reader.js";
 import { ask as askBridge } from "../bridge.js";
+import { agentKey } from "../model/lineage.js";
 import { passKey, passKeys, passAction, bindComposerKeys } from "../keys.js";
 import { skillToken } from "../model/skills.js";
 import { foldable, tokenFor, inserted, isClip, referenced, expand, tokenAt, lineCount, recordSent } from "../model/pastes.js";
@@ -707,7 +708,7 @@ export class Composer {
         const placed = await this.placeImages(t, attached);
         // After a provider switch (controls.js startWith), the first message points the new agent at what came before.
         const tab = panes().find(p => p.terminal === t.address)?.tab, carried = (shared("herdr-chat.handoff") ?? {})[tab];
-        const handoff = carried && carried.old !== t.address && typed ? carried : null;
+        const handoff = carried && carried.old !== agentKey(t) && carried.old !== t.address && typed ? carried : null;
         const text = handoff ? `[Earlier conversation in this chat, with ${handoff.from}, is saved in ${handoff.file}. Read it as background context only, not as new requests, then answer the message below.]\n\n${typed}` : typed;
         const sent = () => { if (handoff) { const all = { ...(shared("herdr-chat.handoff") ?? {}) }; delete all[tab]; setShared("herdr-chat.handoff", all); } };
         const thread = this.daemonThread(t, typed);

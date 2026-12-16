@@ -5,6 +5,9 @@ import { mkdir } from "fs/promises";
 
 const KEY = "herdr-chat.lineage", KEPT = 50;
 
+/** An agent as a switch tells it apart: a new agent can start in the same terminal, so the program counts too. */
+export const agentKey = t => t ? `${t.address}:${t.app ?? ""}` : "";
+
 /** The tab's earlier conversation ({ file, old }: `old` is the agent it came from), or null. */
 export function lineageFor(tab) {
   return tab ? (shared(KEY) ?? {})[tab] ?? null : null;

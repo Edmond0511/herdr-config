@@ -1,7 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { set_theme, v_flex, h_flex, Popup } from "gpui-base";
 import { panes, focused, props, hc, run, exec, theme, shared, setShared, spaces, appHome, readTextFile, window as appWindow, nextCommand } from "herdr";
-import { lineageFor, readLineage, keepable } from "./model/lineage.js";
+import { lineageFor, readLineage, keepable, agentKey } from "./model/lineage.js";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn, ICONS } from "./common.js";
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal-fix3.js";
 import { keyRows, splitCode, withCopyRows, stepRows, stepHasBody, withoutRetracted, foldNarration, withExtras, webUrl } from "./model/transcript.js";
@@ -228,12 +228,21 @@ export default class HerdrChat extends View {
   refresh(cx) {
     const t = target();
     const key = chatKey(t);
-    if (key !== this.key) { this.switchSession(t, key); cx.notify(); }
+    if (key !== this.key && this.mayShow(t)) { this.switchSession(t, key); cx.notify(); }
     if (this.composer.pendingDraft) { this.composer.swapDraft(this.key, this.composer.pendingDraft.from); this.composer.pendingDraft = null; cx.notify(); }
     const switched = this.reader.needsFirstRead;
     this.reader.needsFirstRead = false;
     if (!t) return;
     if (switched) { this.reader.read(cx); this.card.read(cx, t); }
+  }
+
+  /**
+   * Whether the chat may move to `t`'s session. Mid provider switch (controls.js startWith) it keeps the conversation
+   * up until the new agent itself is reported, rather than an empty chat or the old agent quitting.
+   */
+  mayShow(t) {
+    const w = this.holdFor;
+    return !this.holdView || Boolean(t && w && t.app === w.app && (!w.address || t.address === w.address));
   }
 
   /** Shows another session: its draft swapped in once read, the reader on it, the list and card reset. */
@@ -245,11 +254,19 @@ export default class HerdrChat extends View {
   }
 
   applyView() {
+    if (this.holdView) return;
     const f = focused(), t = target();
     // A mod pane in the tab (Git Diff opened from Git Panel) lives in the terminal view: show it when it takes focus.
     const mod = f?.pane && panes().find(p => p.pane === f.pane)?.mod ? f.pane : null;
     if (mod !== this.modFocus) { this.modFocus = mod; if (mod && shownView() === "chat") showView("terminal"); }
     const focus = `${f?.space ?? ""}:${f?.tab ?? ""}:${t ? sessionOf(t) : "-"}`;
+    // After a provider switch (controls.js startWith), the new agent in that tab keeps the view the switch was made from.
+    const carry = this.carryView;
+    if (carry && t && agentKey(t) !== carry.old && Date.now() - carry.at < 20000 && panes().find(p => p.pane === t.pane)?.tab === carry.tab) {
+      this.carryView = null; this.viewFocus = focus;
+      switchTo(carry.view, sessionOf(t));
+      return;
+    }
     if (focus === this.viewFocus) return;
     this.viewFocus = focus;
     showView(t ? preferredView(sessionOf(t), Boolean(t.native)) : "terminal");
@@ -262,6 +279,7 @@ export default class HerdrChat extends View {
    */
   noticeStack() {
     const shown = shownView(), was = this.lastStack;
+    if (this.holdView) { this.lastStack = shown; return; }
     if (shown === was) return;
     this.lastStack = shown;
     if (was === undefined || !shown) return;
@@ -1178,7 +1196,7 @@ export default class HerdrChat extends View {
   earlierRows(active, cx) {
     const tab = active?.pane ? panes().find(p => p.pane === active.pane)?.tab : null;
     const line = lineageFor(tab);
-    if (!line || line.old === active.address) { this.earlier = []; return this.earlier; }
+    if (!line || line.old === agentKey(active) || line.old === active.address) { this.earlier = []; return this.earlier; }
     if (this.history?.file !== line.file && this.historyLoading !== line.file) {
       this.historyLoading = line.file;
       cx.spawn(async cx => {
@@ -1206,8 +1224,11 @@ export default class HerdrChat extends View {
     if (this.routingSetup) return this.routingSetup.render(cx);
     const t = theme();
     const active = target();
-    if (chatKey(active) !== this.key) this.switchSession(active, chatKey(active));
-    const shown = withoutRetracted(this.reader.session.messages, this.retracted?.key === this.key ? this.retracted.text : null);
+    // Mid provider switch the tab has no agent for a moment: keep the conversation up rather than the empty chat.
+    if (chatKey(active) !== this.key && this.mayShow(active)) this.switchSession(active, chatKey(active));
+    let shown = withoutRetracted(this.reader.session.messages, this.retracted?.key === this.key ? this.retracted.text : null);
+    // Mid provider switch the old agent has quit and the new one isn't reported yet: what was shown stays as it was.
+    if (this.holdView && this.lastShown) shown = this.lastShown; else this.lastShown = shown;
     const earlier = this.earlierRows(active, cx);
     if (!shown.retracted && this.retracted?.key === this.key) this.retracted = null;
     // Prompts queued in the agent and not yet delivered: shown at the end, dimmed, until the log delivers them.

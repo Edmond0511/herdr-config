@@ -394,7 +394,7 @@
                                   "id": "changes",
                                   "type": "block",
                                   "content": {
-                                    "mod": "changes",
+                                    "mod": "git-panel",
                                     "props": {
                                       "bare": true
                                     }
@@ -493,13 +493,13 @@
     {
       "id": "changes-panel",
       "type": "block",
-      "hidden": true,
       "content": {
         "mod": "better-changes"
       },
       "size": {
         "px": 368
-      }
+      },
+      "hidden": true
     }
   ],
   "divider": {
@@ -510,5 +510,8 @@
   "traffic_lights": [
     12,
     16
+  ],
+  "link_handlers": [
+    "editor-links"
   ]
 }

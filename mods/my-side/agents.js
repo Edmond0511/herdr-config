@@ -1,6 +1,8 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, layout, notify, settings, setShared } from "herdr";
+const dbg = (...m) => setShared("debug.drag", [...(shared("debug.drag") ?? []).slice(-30), `${Date.now() % 100000} ${m.map(x => typeof x === "string" ? x : JSON.stringify(x)).join(" ")}`]);
+import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, findNode } from "./sidebar.js";
 
 /**
  * Shows an agent's pane, and with it the Chat or Terminal view my-chat will pick for it (common.js preferredView), in
@@ -18,6 +20,38 @@ function focusAgent(a) {
     : seen === "chat" || seen === "terminal" ? seen
     : chatable && shared("herdr-chat.default-view") === "chat" ? "chat" : "terminal";
   run("layout.select", { stack: "chat-view", child: view === "chat" ? "chat-panel" : "terminal-panel" });
+}
+
+// Window px: the sidebar is the layout's leftmost column.
+function pastSidebar(x) {
+  const width = findNode(layout(), SIDEBAR.id)?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+  return x > width * (Number(settings().zoom) || 1);
+}
+
+/** Moves a session's terminal out of its tab and beside the shown tab's focused pane. */
+function moveIntoShownTab(a, cx) {
+  const here = focused();
+  dbg("move", a.address, a.tab, here);
+  if (!here?.pane || a.tab === here.tab) return;
+  const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
+  if ((spaces().find(s => s.id === here.space)?.machine ?? null) !== machine) {
+    notify({ title: "Session not moved", body: "It runs on another machine than the shown space.", level: "warning" });
+    return;
+  }
+  run("terminal.park", { terminal: a.address });
+  // A keep sent before the park lands loses the terminal: wait until the core drops its keep and space label.
+  cx.spawn(async () => {
+    for (let i = 0; i < 40; i++) {
+      const r = await hc(["get", a.address, "--json"]).catch(() => null);
+      let t = null;
+      try { t = r?.code === 0 ? JSON.parse(r.stdout) : null; } catch {}
+      dbg("poll", i, r?.code, t?.keep, t?.labels?.["herdr.space"] ?? null);
+      if (t && t.state !== "live") return;
+      if (t && !t.keep && !t.labels?.["herdr.space"]) { run("terminal.keep", { terminal: a.address, place: "right" }); return; }
+    }
+    notify({ title: "Session not moved", body: "It is still running without a pane. Click to peek at it.", level: "error",
+      action: { name: "terminal.peek", args: { terminal: a.address } } });
+  });
 }
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -110,6 +144,7 @@ export class AgentList {
     this.pendingPins = new Map();
     this.writingPins = new Set();
     this.restoringPins = new Set();
+    this.drag = null;
     try { this.changed = JSON.parse(localStorage.getItem("agents.changed") ?? "{}"); }
     catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
@@ -209,6 +244,32 @@ export class AgentList {
     if (this.persist) localStorage.setItem("agents.changed", JSON.stringify(this.changed));
   }
 
+  /** Drag a session row past the sidebar to make it a pane in the shown tab. */
+  draggable(el, a) {
+    const mine = () => this.drag?.address === a.address;
+    return el
+      .on_mouse_down("left", e => { dbg("down", a.address, e.position); this.drag = { address: a.address, x: e.position.x, y: e.position.y, moving: false }; })
+      .on_window_mouse_move((e, cx) => {
+        if (!mine()) return;
+        if (!this.drag.logged) { this.drag.logged = true; dbg("move-evt", e.pressed_button ?? null, e.position); }
+        if (e.pressed_button !== "left") { this.drag = null; cx.notify(); return; }
+        const over = pastSidebar(e.position.x);
+        const moving = this.drag.moving || Math.hypot(e.position.x - this.drag.x, e.position.y - this.drag.y) > 5;
+        if (moving === this.drag.moving && over === this.drag.over) return;
+        Object.assign(this.drag, { moving, over });
+        cx.notify();
+      })
+      .on_window_mouse_up("left", (e, cx) => {
+        dbg("up", mine(), this.drag, e.position, pastSidebar(e.position.x));
+        if (!mine()) return;
+        const drop = this.drag.moving && pastSidebar(e.position.x);
+        this.drag = null;
+        cx.notify();
+        if (drop) moveIntoShownTab(a, cx);
+      })
+      .when(mine() && this.drag.moving, row => row.cursor_grabbing().bg(this.drag.over ? "#ffffff1a" : "#ffffff0d"));
+  }
+
   row(t, a, { label, detail }, members, now, byPriority, folded, forced) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
@@ -221,7 +282,7 @@ export class AgentList {
     const title = a.pane_name || detail || (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     // w_full + min_w(0) + overflow_hidden: the row never grows past its card; the title gives way first.
-    return h_flex().id(`agent-${a.address}`).w_full().min_w(0).overflow_hidden().h(30).px(8).gap(7).rounded(7).flex_none().items_center()
+    return this.draggable(h_flex(), a).id(`agent-${a.address}`).w_full().min_w(0).overflow_hidden().h(30).px(8).gap(7).rounded(7).flex_none().items_center()
       .when(this.pad > 0, el => el.pl(8 + this.pad))
       .child(mark(t, a.status, byPriority && !a.pinned))
       // The session on screen: a gray well, clearly stronger than its card.
