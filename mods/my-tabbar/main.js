@@ -1,6 +1,7 @@
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { ACTIVE, PaneDrag } from "./drag.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
 
 
@@ -58,11 +59,45 @@ export default class Tabs extends View {
       return;
     }
     this.pressed = null;
+    this.tabPress = null;
+    this.drag = null;
     this.scroll = ScrollHandle.new();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     this.shown = [];
     this.widths = new Map();
     this.edges = { left: [], right: [] };
+  }
+
+  // A tab pulled 12 px starts a drag (Orca's threshold); any drag, from here, the sidebar or a pane
+  // header, is followed and dropped by this bar (see drag.js).
+  dragMove(e, cx) {
+    if (e.pressed_button !== "left") {
+      this.pressed = null;
+      if (this.tabPress) { this.tabPress = null; cx.notify(); }
+      if (this.drag) { this.drag.end(cx, false); this.drag = null; }
+      else if (shared(ACTIVE)) setShared(ACTIVE, null);
+      return;
+    }
+    const press = this.tabPress;
+    if (press && !press.dragging && Math.hypot(e.position.x - press.x, e.position.y - press.y) >= 12) {
+      const lead = panes().find(p => p.tab === press.tab && p.terminal && p.program?.agent) ?? panes().find(p => p.tab === press.tab && p.terminal);
+      press.dragging = true;
+      if (lead) setShared(ACTIVE, { id: `${lead.terminal}:${Date.now()}`, terminal: lead.terminal, tab: press.tab });
+      cx.notify();
+    }
+    const active = shared(ACTIVE);
+    if (!active) return;
+    if (this.drag?.id !== active.id) { this.drag?.end(cx, false); this.drag = new PaneDrag(active); }
+    this.drag.move(e.position);
+  }
+
+  dragUp(e, cx) {
+    if (this.tabPress) { this.tabPress = null; this.overTab = null; cx.notify(); }
+    const drag = this.drag;
+    this.drag = null;
+    if (!drag) return;
+    drag.move(e.position);
+    drag.end(cx);
   }
 
   // The scroll position only settles after layout: look once things have moved.
@@ -276,12 +311,26 @@ export default class Tabs extends View {
       const programSheet = c.active && sheetColor;
       const ink = c.active ? sheetInk ?? t.foreground : t.muted;
       const squeeze = c.active && narrowTab;
+      const dragged = this.tabPress?.dragging && this.tabPress.tab === c.id;
+      // Where a dragged tab lands in the bar: before or after this one, as tab.move puts it.
+      const from = this.tabPress?.dragging ? shown.findIndex(x => x.id === this.tabPress.tab) : -1;
+      const insert = from >= 0 && this.overTab === c.id && from !== i ? (from < i ? "right" : "left") : null;
       const tab = h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).px(squeeze ? 4 : 13).gap(squeeze ? 4 : 7).rounded_t(9).items_center().flex_none().text_size(12.5)
         .when(c.active, el => el.bg(sheetColor ?? t.background).font_medium()
           .when(Number.isFinite(tabWidth), tab => tab.max_w(Math.max(0, tabWidth - (compact ? 0 : 18))).tooltip(name)))
         .when(!programSheet, el => el.hover(s => s.bg(t.hover)))
         .text_color(ink)
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = c.id; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_down("left", (e, cx) => {
+          cx.stop_propagation();
+          this.pressed = c.id;
+          this.tabPress = { tab: c.id, x: e.position.x, y: e.position.y, dragging: false };
+          if (e.click_count === 2) run("tab.rename", { id: c.id });
+        })
+        .on_hover((over, cx) => {
+          if (over) this.overTab = c.id; else if (this.overTab === c.id) this.overTab = null;
+          if (this.tabPress?.dragging) cx.notify();
+        })
+        .when(dragged, el => el.bg(t.selected).opacity(0.75).cursor_grabbing())
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
           if (from && from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: i + 1 });
@@ -306,6 +355,8 @@ export default class Tabs extends View {
           this.measure(cx);
         })
         .child(tab)
+        .when(Boolean(insert), el => el.child(div().absolute().top(6).bottom(0).w(2).rounded(1).bg(t.accent)
+          .when(insert === "left", bar => bar.left(0)).when(insert === "right", bar => bar.right(0))))
         .when(c.active && !compact, el => el.child(foot("left").left(0)))
         .when(c.active && !compact, el => el.child(foot("right").right(0)));
     };
@@ -349,7 +400,8 @@ export default class Tabs extends View {
         this.rowWidth = width;
         cx.notify();
       })
-      .on_window_mouse_move(e => { if (e.pressed_button !== "left") this.pressed = null; })
+      .on_window_mouse_move((e, cx) => this.dragMove(e, cx))
+      .on_window_mouse_up("left", (e, cx) => this.dragUp(e, cx))
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel((e, cx) => { this.wheel(e); this.measure(cx); })
       .when(Boolean(sidebar?.hidden), el => el.child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()

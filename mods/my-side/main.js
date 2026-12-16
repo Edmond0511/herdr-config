@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, nextCommand, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
+import { agents, checking, setShared, shared, keys, layout, nextCommand, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
 import { AgentList } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
@@ -8,6 +8,13 @@ import { ProjectTree } from "./projects.js";
 import { History } from "./history.js";
 import { ProviderUpdates, UpdatesPopup, pending } from "./updates.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
+
+// While a session drag is on (my-tabbar's drag.js), the footer tells where the window ends.
+function publishSpot(id, e) {
+  const drag = shared("pane-drag.active")?.id;
+  if (!drag || !e?.bounds || shared(`pane-drag.spot:${id}`)?.drag === drag) return;
+  setShared(`pane-drag.spot:${id}`, { drag, x: e.bounds.x, y: e.bounds.y, w: e.bounds.width, h: e.bounds.height });
+}
 
 export default class SheetSide extends View {
   init(_props, cx) {
@@ -95,12 +102,14 @@ export default class SheetSide extends View {
     const { app, mode } = updates();
     const settings = this.button(t, "sheet-settings", "settings", "Settings", () => run("app.settings"))
       .relative().when(Boolean(app.ready || (app.available && !(mode === "auto" && app.downloading))), el => el.child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.accent)));
-    if (narrow) return h_flex().size_full().items_center().justify_center()
+    if (narrow) return h_flex().id("sheet-foot").size_full().items_center().justify_center()
+      .on_window_mouse_move(e => publishSpot("foot", e))
       .child(this.button(t, "sheet-machines", machine ? "server" : "monitor", label, openMachines).w(22))
       .child(settings.w(22));
 
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
-    return h_flex().size_full().px(8).items_center().justify_between().border_t(1).border_color(t.border)
+    return h_flex().id("sheet-foot").size_full().px(8).items_center().justify_between().border_t(1).border_color(t.border)
+      .on_window_mouse_move(e => publishSpot("foot", e))
       .child(h_flex().id("sheet-machines").h(28).min_w(0).px(8).gap(9).items_center().rounded(7)
         .text_size(12.5).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().on_click(openMachines)
         .child(icon(machine ? "server" : "monitor", 15))
