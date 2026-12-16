@@ -17,7 +17,7 @@ import { canMirror } from "./harnesses/index.js";
 import { sendToVault, offerNotes } from "./notes.js";
 import { openRouting, isRoutingSetup, RoutingSetup } from "./routing-setup.js";
 import { modelList, fetchModels } from "./models.js";
-import { isHeader, terminalHeader } from "./header.js";
+import { isHeader, terminalHeader, publishSpot } from "./header.js";
 import { designPx, zoomProbe } from "./measure.js";
 import { ChatList, NAV_LANE, gapBefore } from "./components/chat-list.js";
 import { splitSent, sentPastes } from "./model/pastes.js";
@@ -1324,6 +1324,7 @@ export default class HerdrChat extends View {
       .when(this.backdropShown, el => el.child(this.backdrop))
       .when(this.backdropShown && empty, el => el.child(this.backdropButton(t)))
       .on_mouse_move(() => this.stirBackdrop())
+      .on_window_mouse_move(e => publishSpot("chat", e))
       .on_size_change((size, cx) => { this.rootPx = size.width; const w = designPx(size.width, this.zoom); if (w >= 200 && Math.abs(w - this.width) > 8) { this.width = w; cx.notify(); } })
       .child(zoomProbe((zoom, cx) => { if (Math.abs(zoom - this.zoom) > 0.001) { this.zoom = zoom; if (this.rootPx) this.width = designPx(this.rootPx, zoom); cx.notify(); } }))
       .on_drop((e, cx) => this.composer.dropFiles(e.paths ?? [], cx))
