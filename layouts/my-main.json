@@ -303,7 +303,7 @@
                   "id": "tabs",
                   "type": "block",
                   "content": {
-                    "mod": "sheet-tabs"
+                    "mod": "my-tabbar"
                   },
                   "size": {
                     "px": 46
