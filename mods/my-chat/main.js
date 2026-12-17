@@ -267,6 +267,8 @@ export default class HerdrChat extends View {
       switchTo(carry.view, sessionOf(t));
       return;
     }
+    // This view starts the first time Chat is shown: that switch was just made, so it isn't undone with an old preference.
+    if (this.viewFocus === undefined) { this.viewFocus = focus; return; }
     if (focus === this.viewFocus) return;
     this.viewFocus = focus;
     showView(t ? preferredView(sessionOf(t), Boolean(t.native)) : "terminal");
