@@ -316,7 +316,8 @@ export class AgentList {
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority) {
     const pic = appIcon(k.program, 14, t);
-    return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(28 + this.pad).pr(8).rounded(7).flex_none().items_center()
+    const tab = panes().find(p => p.terminal === k.address)?.tab;
+    return this.draggable(h_flex(), { address: k.address, tab }).id(`helper-${parent}-${k.address}`).h(26).pl(28 + this.pad).pr(8).rounded(7).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
