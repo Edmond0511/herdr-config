@@ -71,6 +71,9 @@ export default class Tabs extends View {
   // A tab pulled 12 px starts a drag (Orca's threshold); any drag, from here, the sidebar or a pane
   // header, is followed and dropped by this bar (see drag.js).
   dragMove(e, cx) {
+    // macOS sends a buttonless move right after a press near the top edge; a real release moves or fires mouse up.
+    const press0 = this.tabPress;
+    if (e.pressed_button !== "left" && press0 && !press0.dragging && e.position.x === press0.x && e.position.y === press0.y) return;
     if (e.pressed_button !== "left") {
       this.pressed = null;
       if (this.tabPress) { this.tabPress = null; cx.notify(); }
@@ -320,6 +323,19 @@ export default class Tabs extends View {
           .when(Number.isFinite(tabWidth), tab => tab.max_w(Math.max(0, tabWidth - (compact ? 0 : 18))).tooltip(name)))
         .when(!programSheet, el => el.hover(s => s.bg(t.hover)))
         .text_color(ink)
+        .when(dragged, el => el.bg(t.selected).opacity(0.75).cursor_grabbing())
+        .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
+          .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
+        .child(div().min_w(0).max_w(170).truncate().child(name))
+        .when(!squeeze && Boolean(c.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))
+        .when(!squeeze && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+        .when(!squeeze && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
+        .when(c.active && !squeeze, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover(s => s.text_color(ink))
+          .accessibility_label("Close tab").tooltip("Close tab")
+          .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+      // The whole slot, up to the bar's top and across its padding, grabs the tab (else the press drags the window).
+      return h_flex().id(`tab-slot-${c.id}`).relative().h_full().items_end().flex_none()
+        .when(c.active && !compact, el => el.px(9))
         .on_mouse_down("left", (e, cx) => {
           cx.stop_propagation();
           this.pressed = c.id;
@@ -330,24 +346,12 @@ export default class Tabs extends View {
           if (over) this.overTab = c.id; else if (this.overTab === c.id) this.overTab = null;
           if (this.tabPress?.dragging) cx.notify();
         })
-        .when(dragged, el => el.bg(t.selected).opacity(0.75).cursor_grabbing())
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
           if (from && from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: i + 1 });
           else run("tab.select", { id: c.id });
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-        .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
-          .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
-        .child(div().min_w(0).max_w(170).truncate().child(name))
-        .when(!squeeze && Boolean(c.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))
-        .when(!squeeze && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-        .when(!squeeze && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
-        .when(c.active && !squeeze, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover(s => s.text_color(ink))
-          .accessibility_label("Close tab").tooltip("Close tab")
-          .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
-      return h_flex().id(`tab-slot-${c.id}`).relative().h(TAB_HEIGHT).items_start().flex_none()
-        .when(c.active && !compact, el => el.px(9))
         // A rename or status dot on this or an earlier tab can push the active one out.
         .on_size_change((size, cx) => {
           this.widths.set(c.id, size.width / settings().zoom);
@@ -355,7 +359,7 @@ export default class Tabs extends View {
           this.measure(cx);
         })
         .child(tab)
-        .when(Boolean(insert), el => el.child(div().absolute().top(6).bottom(0).w(2).rounded(1).bg(t.accent)
+        .when(Boolean(insert), el => el.child(div().absolute().h(TAB_HEIGHT - 6).bottom(0).w(2).rounded(1).bg(t.accent)
           .when(insert === "left", bar => bar.left(0)).when(insert === "right", bar => bar.right(0))))
         .when(c.active && !compact, el => el.child(foot("left").left(0)))
         .when(c.active && !compact, el => el.child(foot("right").right(0)));

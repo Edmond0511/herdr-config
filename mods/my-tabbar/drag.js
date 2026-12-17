@@ -9,6 +9,15 @@ import { closeOverlay, focused, hc, layout, notify, openOverlay, panes, run, set
 export const ACTIVE = "pane-drag.active";
 const spotKey = id => `pane-drag.spot:${id}`;
 const zoom = () => Number(settings().zoom) || 1;
+// The pane header's height, from the layout's tab block.
+function headerHeight(node = layout()) {
+  if (node?.content?.tab) return node.content.pane?.header?.height ?? 0;
+  for (const child of node?.children ?? []) {
+    const h = headerHeight(child);
+    if (h !== null) return h;
+  }
+  return null;
+}
 
 function spot(id, drag) {
   const s = shared(spotKey(id));
@@ -70,14 +79,16 @@ export class PaneDrag {
   targetAt(p) {
     const { source } = this;
     const boxes = paneBoxes(this.id);
-    const top = boxes.length ? Math.min(...boxes.map(b => b.y)) : Infinity;
-    if (source.pane && (p.x < sidebarEdge() || p.y < top - 6 * zoom())) {
+    const top = boxes.length ? Math.min(...boxes.map(b => b.y)) : -Infinity;
+    // The tab bar or the top header row: until the panes report where they are, only the sidebar counts.
+    if (source.pane && (p.x < sidebarEdge() || p.y < top + (headerHeight() ?? 0) * zoom())) {
       const alone = panes().filter(x => x.tab === source.tab).length < 2;
       return alone ? null : { kind: "detach", key: "detach" };
     }
-    // The tab already on screen can't be split into itself.
-    if (!source.pane && source.tab === focused()?.tab) return null;
     const box = boxes.find(b => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h);
+    // The tab already on screen can't be split into itself; remembered so the drop can say why.
+    this.onScreen = Boolean(box) && !source.pane && source.tab === focused()?.tab;
+    if (this.onScreen) return null;
     if (!box || box.pane === source.pane) return null;
     const zone = zoneIn(box, p);
     return { kind: "split", pane: box.pane, ...zone, key: `${box.pane}:${zone.side}` };
@@ -104,6 +115,8 @@ export class PaneDrag {
     const target = this.target;
     this.target = null;
     if (drop && target) cx.spawn(async () => moveSession(this.source.terminal, target));
+    else if (drop && this.onScreen) notify({ title: "Already on screen",
+      body: "This session's tab is the one shown. Switch to another tab, then drag it in.", level: "info" });
   }
 }
 
