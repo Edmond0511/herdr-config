@@ -205,7 +205,7 @@ export class ChatList {
   /** Another conversation is shown: hidden until its newest messages are measured and in view. */
   reset() {
     // What was on screen stays up until the new conversation is ready, so a switch never shows an empty list.
-    this.held = this.shown ?? null;
+    this.held = this.shown ?? null; this.switching = true;
     this.needsScroll = false; this.settling = true; this.pendingCount = -1; this.lastY = null;
     this.follow();
   }
@@ -263,7 +263,13 @@ export class ChatList {
     // the view's render limit ("This view could not be re-rendered"). Until the width is still for RESIZE_SETTLE, rows
     // keep their last heights (lastHeight is kept for that), then they're measured once.
     if (measuredAt !== this.measuredAt) {
-      this.heights = {}; this.changedAt = {}; this.measuredAt = measuredAt; this.resizedAt = Date.now();
+      // Heights are kept per width: a hidden Chat view gets another width, and going back must not measure every row again.
+      const cache = this.heightsAt ??= {};
+      if (this.measuredAt) { delete cache[this.measuredAt]; cache[this.measuredAt] = { heights: this.heights, changedAt: this.changedAt }; }
+      for (const k of Object.keys(cache).slice(0, -4)) delete cache[k];
+      const known = cache[measuredAt];
+      this.heights = known?.heights ?? {}; this.changedAt = known?.changedAt ?? {}; this.measuredAt = measuredAt;
+      if (!known) this.resizedAt = Date.now();
       const token = this.resizeToken = (this.resizeToken ?? 0) + 1;
       try { cx.timer.after(RESIZE_SETTLE + 20, cx => { if (this.resizeToken === token) cx.notify(); }); } catch {}
     }
@@ -307,7 +313,9 @@ export class ChatList {
     }
     this.rowCount = rows.length + 1;
     this.shown = this.settling || !this.following ? null : { rows, sizes, row, t, gutter };
-    if (!this.settling) this.held = null;
+    // While it settles in place (not on a session switch, which holds the last screen), the newest rows cover the list.
+    if (this.settling && !this.switching) this.held = { rows, sizes, row, t, gutter };
+    if (!this.settling) { this.held = null; this.switching = false; }
     const list = v_flex().relative().flex_1().min_h(0).when(this.settling, el => el.opacity(0))
       .on_size_change(size => { this.listH = designPx(size.height, zoom); })
       .on_mouse_move(e => { this.pointerX = designPx(e.local_position.x, zoom); this.pointerY = designPx(e.local_position.y, zoom); })
