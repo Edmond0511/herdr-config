@@ -1,4 +1,4 @@
-import { closeOverlay, focused, hc, layout, notify, openOverlay, panes, run, settings, setShared, shared, spaces } from "herdr";
+import { closeOverlay, focused, hc, layout, notify, openOverlay, panes, run, settings, setShared, shared, spaces, terminals } from "herdr";
 
 // Drag a session (a tab, a sidebar row or a pane header) onto a pane's edge to split it there, Orca style;
 // drag a pane header onto the tab bar or the sidebar to give it its own tab again.
@@ -7,6 +7,7 @@ import { closeOverlay, focused, hc, layout, notify, openOverlay, panes, run, set
 // panes are, so while a drag is on, the headers, the chat view and the sidebar footer publish their
 // window boxes under `pane-drag.spot:<pane | "chat" | "foot">` as { drag: id, x, y, w, h }.
 export const ACTIVE = "pane-drag.active";
+const TARGET = "pane-drag.target";
 const spotKey = id => `pane-drag.spot:${id}`;
 const zoom = () => Number(settings().zoom) || 1;
 // The pane header's height, from the layout's tab block.
@@ -74,6 +75,9 @@ export class PaneDrag {
     this.id = source.id;
     this.target = null;
     this.overlay = null;
+    const pane = panes().find(x => x.terminal === source.terminal);
+    const program = pane?.program ?? terminals().find(t => t.address === source.terminal)?.program;
+    this.chip = { label: pane?.name || pane?.title || program?.name || source.terminal, icon: program?.icon ?? null, tint: Boolean(program?.tint) };
   }
 
   targetAt(p) {
@@ -96,21 +100,19 @@ export class PaneDrag {
 
   move(p) {
     const target = this.targetAt(p);
-    if ((target?.key ?? null) === (this.target?.key ?? null)) return;
+    const changed = (target?.key ?? null) !== (this.target?.key ?? null);
     this.target = target;
-    if (this.overlay) closeOverlay(this.overlay);
-    this.overlay = null;
-    const z = zoom();
-    if (target?.kind === "split") this.overlay = openOverlay({ mod: "pane-drag", kind: "window", frame: "none",
-      at: { x: target.x, y: target.y }, width: target.w / z, height: target.h / z, props: { label: "New split" } });
-    else if (target?.kind === "detach") this.overlay = openOverlay({ mod: "pane-drag", kind: "window", frame: "none",
-      at: { x: p.x + 14 * z, y: p.y + 10 * z }, width: 150, height: 30, props: { label: "Move to its own tab", pill: true } });
+    // One layer for the whole drag; it follows the pointer itself, and only target changes go through shared.
+    this.overlay ??= openOverlay({ mod: "pane-drag", kind: "window", frame: "none", at: { x: 0, y: 0 }, width: 1, height: 1,
+      props: { ...this.chip, drag: this.id, at: { x: p.x, y: p.y } } });
+    if (changed) setShared(TARGET, target ? { drag: this.id, kind: target.kind, x: target.x, y: target.y, w: target.w, h: target.h } : null);
   }
 
   /** Ends the drag; drops on the last target when drop is true. */
   end(cx, drop = true) {
     if (this.overlay) closeOverlay(this.overlay);
     this.overlay = null;
+    if (shared(TARGET)?.drag === this.id) setShared(TARGET, null);
     if (shared(ACTIVE)?.id === this.id) setShared(ACTIVE, null);
     const target = this.target;
     this.target = null;
