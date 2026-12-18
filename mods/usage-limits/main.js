@@ -63,6 +63,7 @@ export default class UsageLimits extends View {
     this.lastFetch = {};   // providerId → epoch s of last attempt
     this.busy = {};        // providerId → fetch in flight
     this.seenRefresh = shared(KEY_REFRESH) ?? 0;
+    if (props()?.panel) return; // a popup of the panel only; the bar's copy does the fetching
     this.tick(cx, true);
     cx.timer.every(60 * 1000, (cx) => this.tick(cx, false));
   }
@@ -197,14 +198,18 @@ export default class UsageLimits extends View {
     }
     if (model.empty) content.child(div().id("ul-empty").child(svg(`mods/${MOD}/icons/gauge.svg`).size(14)));
     model.groups.forEach((g) => content.child(this.compactGroup(g, showBars, t)));
-    const panel = cardModel(st, now(), undefined, prefs.showRemaining);
-    // With no CLI installed there are no limits to show, so settings are all there is.
-    const body = this.panel === "settings" || panel.empty ? this.settings(!panel.empty, t) : this.limits(panel, t);
+    const body = this.panelBody(st, prefs, t);
     const cooling = this.cooling();
     return root.child(HoverCard.new("ul-panel").anchor(left ? "bottom_left" : "bottom_right").open_delay(PANEL_OPEN_DELAY).close_delay(PANEL_CLOSE_DELAY)
       .trigger(content)
       .content(body))
       .child(this.iconButton("ul-bar-refresh", "refresh", cooling ? "Refreshing…" : "Refresh now", !cooling, (cx) => this.refresh(cx), t));
+  }
+
+  panelBody(st, prefs, t) {
+    const panel = cardModel(st, now(), undefined, prefs.showRemaining);
+    // With no CLI installed there are no limits to show, so settings are all there is.
+    return this.panel === "settings" || panel.empty ? this.settings(!panel.empty, t) : this.limits(panel, t);
   }
 
   // Rough width of the compact bar, to drop the bars first when it doesn't fit.
@@ -351,8 +356,9 @@ export default class UsageLimits extends View {
     const asked = shared(KEY_REFRESH) ?? 0;
     if (asked !== this.seenRefresh) {
       this.seenRefresh = asked;
-      for (const p of PROVIDERS) this.fetch(p, cx);
+      if (!props()?.panel) for (const p of PROVIDERS) this.fetch(p, cx);
     }
+    if (props()?.panel) return this.panelBody(states(), this.prefs(), theme());
     return this.renderBar(cx);
   }
 }

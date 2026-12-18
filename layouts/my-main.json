@@ -480,6 +480,16 @@
           "size": {
             "px": 0
           }
+        },
+        {
+          "id": "usage-fetch",
+          "type": "block",
+          "content": {
+            "mod": "usage-limits"
+          },
+          "size": {
+            "px": 0
+          }
         }
       ],
       "theme": {
