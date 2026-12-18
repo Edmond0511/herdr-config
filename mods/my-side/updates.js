@@ -5,6 +5,7 @@ import { closeOverlay, exec, openOverlay, props, run, settings, setShared, share
 // Agent CLIs installed as Homebrew casks. The brew API's version is what `brew upgrade` installs.
 const PROVIDERS = [
   { cask: "claude-code", name: "Claude Code", icon: "mods/my-side/icons/claude.svg", tint: "#d97757" },
+  { cask: "claude-code@latest", name: "Claude Code", icon: "mods/my-side/icons/claude.svg", tint: "#d97757" },
   { cask: "codex", name: "Codex", icon: "mods/my-side/icons/openai.svg", tint: null },
 ];
 const FOUND = "provider-updates";
