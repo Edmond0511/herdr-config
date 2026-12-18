@@ -2,8 +2,10 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { machines, panes, run, spaces } from "herdr";
 import { letterMark, markFill, place } from "./spaces.js";
-import { mark, sessions } from "./agents.js";
+import { mark, sessions, ROW_RADIUS } from "./agents.js";
 
+// Card radius = row radius + card padding, so selected rows sit concentric in their card.
+const CARD_PAD = 4, CARD_RADIUS = ROW_RADIUS + CARD_PAD;
 const CARD = "#ffffff08", CARD_ACTIVE = "#ffffff0f", ROW_HOVER = "#ffffff0d";
 
 /** Claude Code in a new terminal tab of space `w`, in its folder: the chat and the terminal views both work. */
@@ -28,7 +30,7 @@ export class ProjectTree {
       localStorage.setItem("spaces.folded", JSON.stringify([...this.folded]));
       cx.notify();
     };
-    return h_flex().id(`space-${w.id}`).h(32).flex_none().px(8).gap(9).items_center().rounded(8).cursor_pointer()
+    return h_flex().id(`space-${w.id}`).h(32).flex_none().px(8).gap(9).items_center().rounded(ROW_RADIUS).cursor_pointer()
       .hover(s => s.bg(ROW_HOVER))
       .tooltip(sessions ? "Double-click to show or hide sessions" : w.name)
       // One click selects; a double-click folds or opens its sessions.
@@ -61,7 +63,7 @@ export class ProjectTree {
   pinnedCard(t) {
     const rows = this.agentList.rows(t, false, null);
     if (!rows.length) return [];
-    return [v_flex().id("card-pinned").flex_none().mb(6).p(4).gap(1).rounded(14).bg(CARD)
+    return [v_flex().id("card-pinned").flex_none().mb(6).p(CARD_PAD).gap(1).rounded(CARD_RADIUS).bg(CARD)
       .child(h_flex().h(32).flex_none().px(8).gap(9).items_center()
         .child(h_flex().size(20).flex_none().items_center().justify_center().text_color(t.muted)
           .child(svg("mods/workspace-chrome/pin.svg").size(14)))
@@ -78,7 +80,7 @@ export class ProjectTree {
       const sessions = (counts.get(w.id) ?? 0) > 0;
       const open = sessions && !this.folded.has(w.id);
       // Each space is one rounded card; the shown space's card is a step brighter.
-      return v_flex().id(`card-${w.id}`).flex_none().mb(6).p(4).gap(1).rounded(14)
+      return v_flex().id(`card-${w.id}`).flex_none().mb(6).p(CARD_PAD).gap(1).rounded(CARD_RADIUS)
         .bg(w.active ? CARD_ACTIVE : CARD)
         .child(this.row(t, w, markFill(t, colors[w.id]), sessions, counts.get(w.id) ?? 0))
         .children(open ? this.agentList.rows(t, false, w.id) : []);
