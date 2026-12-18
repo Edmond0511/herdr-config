@@ -33,6 +33,11 @@ function fromRpc(result, now) {
     return slotWindows(id, r.limitName, [["primary", r.primary], ["secondary", r.secondary]]);
   });
   const plan = result.rateLimits?.planType ?? byId[ids[0]]?.planType ?? null;
+  // Enterprise plans have no 5-hour or weekly window, only a monthly spend limit.
+  const cap = (result.rateLimits ?? byId[ids[0]])?.individualLimit;
+  if (!windows.length && Number(cap?.limit) > 0) {
+    windows.push(makeWindow({ id: "spend", short: "mo", long: "Monthly spend", percent: 100 * Number(cap.used) / Number(cap.limit), resetsAt: toEpoch(cap.resetsAt) }));
+  }
   return windows.length ? okReport("codex app-server", now, windows, plan) : errorReport("codex app-server", "No limits in Codex reply", now);
 }
 
