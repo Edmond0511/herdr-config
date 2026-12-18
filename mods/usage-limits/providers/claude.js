@@ -44,6 +44,9 @@ export function parse(text, now) {
   const windows = Array.isArray(rl.limits)
     ? rl.limits.filter((l) => l && l.percent != null).map(windowFromLimit)
     : legacyWindows(rl);
+  // Enterprise plans have no 5-hour or weekly window, only a monthly spend limit.
+  const spend = rl.spend?.percent ?? rl.extra_usage?.utilization;
+  if (windows.length === 0 && spend != null) windows.push(makeWindow({ id: "spend", short: "mo", long: "Monthly spend", percent: spend }));
   if (windows.length === 0) return unavailableReport(SOURCE, "No subscription limits", now);
   return okReport(SOURCE, now, windows, body.subscription_type ?? null);
 }
