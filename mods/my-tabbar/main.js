@@ -2,7 +2,7 @@ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { ACTIVE, PaneDrag } from "./drag.js";
-import { claudeUsage } from "./usage.js";
+import { agentUsage } from "./usage.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
 
 
@@ -290,8 +290,9 @@ export default class Tabs extends View {
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
-    const usage = claudeUsage();
-    const usageWidth = usage ? 64 : 0;
+    const usage = [["claude", "mods/my-side/icons/claude.svg", "#d97757"], ["codex", "mods/my-side/icons/openai.svg", t.foreground]]
+      .map(([id, icon, tint]) => ({ icon, tint, text: agentUsage(id) })).filter(u => u.text);
+    const usageWidth = usage.length ? 64 * usage.length : 0;
     const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + usageWidth;
     const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes").length * 32 + usageWidth;
     const panelLabels = tabRoom >= 110 + panelWidths;
@@ -428,10 +429,10 @@ export default class Tabs extends View {
         .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
       .child(div().flex_1())
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
-        .when(panelIcons && Boolean(usage), el => el.child(h_flex().id("usage").h(28).px(9).gap(6).flex_none().items_center().rounded(7)
+        .when(panelIcons && usage.length > 0, el => el.child(h_flex().id("usage").h(28).px(9).gap(6).flex_none().items_center().rounded(7)
           .text_size(12.5).text_color(t.muted).hover(s => s.bg(t.hover)).cursor_pointer()
           .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "usage-limits", kind: "popup", frame: "none", width: 360, props: { panel: true } }))
-          .child(image("icons/claude.svg").size(14)).child(usage)))
+          .children(usage.flatMap(u => [svg(u.icon).size(14).text_color(u.tint), div().child(u.text)]))))
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
