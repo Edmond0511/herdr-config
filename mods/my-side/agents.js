@@ -46,6 +46,7 @@ const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
 const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
+export const ROW_RADIUS = 10;
 
 // Keep the same title rules as the shipped Agents list.
 const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
@@ -265,7 +266,7 @@ export class AgentList {
     const title = a.pane_name || detail || (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     // w_full + min_w(0) + overflow_hidden: the row never grows past its card; the title gives way first.
-    return this.draggable(h_flex(), a).id(`agent-${a.address}`).w_full().min_w(0).overflow_hidden().h(30).px(8).gap(7).rounded(7).flex_none().items_center()
+    return this.draggable(h_flex(), a).id(`agent-${a.address}`).w_full().min_w(0).overflow_hidden().h(30).px(8).gap(7).rounded(ROW_RADIUS).flex_none().items_center()
       .when(this.pad > 0, el => el.pl(8 + this.pad))
       .child(mark(t, a.status, byPriority && !a.pinned))
       // The session on screen: a gray well, clearly stronger than its card.
@@ -317,7 +318,7 @@ export class AgentList {
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority) {
     const pic = appIcon(k.program, 14, t);
     const tab = panes().find(p => p.terminal === k.address)?.tab;
-    return this.draggable(h_flex(), { address: k.address, tab }).id(`helper-${parent}-${k.address}`).h(26).pl(28 + this.pad).pr(8).rounded(7).flex_none().items_center()
+    return this.draggable(h_flex(), { address: k.address, tab }).id(`helper-${parent}-${k.address}`).h(26).pl(28 + this.pad).pr(8).rounded(ROW_RADIUS).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
@@ -331,7 +332,7 @@ export class AgentList {
 
   /** A subagent the chat reported (no terminal of its own): a click shows its session. */
   chatRow(t, a, { chat: sub, status, lines }, byPriority) {
-    return h_flex().id(`subagent-${a.address}-${sub.id}`).h(26).pl(28 + this.pad).pr(8).rounded(7).flex_none().items_center()
+    return h_flex().id(`subagent-${a.address}-${sub.id}`).h(26).pl(28 + this.pad).pr(8).rounded(ROW_RADIUS).flex_none().items_center()
       .hover(s => s.bg(t.hover)).cursor_pointer().tooltip(`${sub.role} · ${sub.label}`)
       .on_click(() => focusAgent(a))
       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
