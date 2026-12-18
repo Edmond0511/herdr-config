@@ -315,12 +315,18 @@ export class AgentList {
       ;
   }
 
-  subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority) {
+  subRow(t, parent, { terminal: k, status, lines }, shown, byPriority) {
     const pic = appIcon(k.program, 14, t);
     const tab = panes().find(p => p.terminal === k.address)?.tab;
     return this.draggable(h_flex(), { address: k.address, tab }).id(`helper-${parent}-${k.address}`).h(26).pl(28 + this.pad).pr(8).rounded(ROW_RADIUS).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
-      .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
+      .on_click(() => {
+        if (tab) return run("pane.focus", { terminal: k.address });
+        // Keep opens it as a tab in the shown space, so show its parent's space first.
+        const home = panes().find(p => p.terminal === parent)?.tab;
+        if (home) run("tab.select", { id: home });
+        run("terminal.keep", { terminal: k.address });
+      })
       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
         .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
@@ -413,7 +419,7 @@ export class AgentList {
       // Until the person chooses, the layout's option decides; a helper that needs you always shows.
       const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
       return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
-        ...(folded ? [] : kids.map(k => k.chat ? this.chatRow(t, a, k, byPriority) : this.subRow(t, a.address, k, shown, listed, byPriority)))];
+        ...(folded ? [] : kids.map(k => k.chat ? this.chatRow(t, a, k, byPriority) : this.subRow(t, a.address, k, shown, byPriority)))];
     });
     const pinned = sidebar ? ordered.filter(({ agent }) => agent.pinned).length : 0;
     if (!pinned) return groups.flat();
