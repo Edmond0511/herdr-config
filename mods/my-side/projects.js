@@ -32,11 +32,11 @@ export class ProjectTree {
     };
     return h_flex().id(`space-${w.id}`).h(32).flex_none().px(8).gap(9).items_center().rounded(ROW_RADIUS).cursor_pointer()
       .hover(s => s.bg(ROW_HOVER))
-      .tooltip(sessions ? "Double-click to show or hide sessions" : w.name)
-      // One click selects; a double-click folds or opens its sessions.
-      .on_click((e, cx) => {
-        if (e.click_count !== 2) { run("space.select", { id: w.id }); return; }
-        if (sessions) toggle(cx);
+      .tooltip(w.name)
+      // Folds only when already shown, so selecting another open project doesn't hide its sessions.
+      .on_click((_e, cx) => {
+        if (sessions && (folded || w.active)) toggle(cx);
+        run("space.select", { id: w.id });
       })
       .on_hover((over, cx) => {
         if (over) this.hovered = w.id;
