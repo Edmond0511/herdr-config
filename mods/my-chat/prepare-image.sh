@@ -11,6 +11,26 @@ if [ "$1" = --clipboard ]; then
     xclip -selection clipboard -t image/png -o > "$src"
   elif command -v pngpaste >/dev/null 2>&1; then
     pngpaste "$src" || exit 3
+  elif [ "$(uname)" = Darwin ]; then
+    # No pngpaste: AppleScript reads the clipboard. Some apps copy only TIFF, which sips turns into PNG.
+    osascript - "$src" >/dev/null 2>&1 <<'APPLESCRIPT' || exit 3
+on run argv
+  set out to item 1 of argv
+  try
+    set pic to the clipboard as «class PNGf»
+  on error
+    set pic to the clipboard as TIFF picture
+    set out to out & ".tiff"
+  end try
+  set fh to open for access (POSIX file out) with write permission
+  set eof fh to 0
+  write pic to fh
+  close access fh
+end run
+APPLESCRIPT
+    if [ -s "$src.tiff" ]; then
+      sips -s format png "$src.tiff" --out "$src" >/dev/null 2>&1; rm -f "$src.tiff"
+    fi
   else
     exit 4
   fi

@@ -1,6 +1,7 @@
 import { appHome, exec } from "herdr";
 import { mkdir, readdir, readFile, writeFile, unlink } from "fs/promises";
 import { onWindows, python, modFile } from "./platform.js";
+import { hash } from "./hash.js";
 
 export const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
 // Documents attached as they are (no preview copy): placed beside the terminal and mentioned by path.
@@ -18,7 +19,9 @@ function cleanPart(s) { return String(s ?? "").replace(/[^A-Za-z0-9_-]/g, "-"); 
  */
 export function previewName(path, machine) {
   const parts = path.split(/[\\/]/);
-  return `${cleanPart(machine) || "local"}~${cleanPart(parts.at(-2))}~${parts.at(-1)}`;
+  // Images outside herdr's files/ (Claude Code's own pasted-image folder) all sit in an "images" folder per session.
+  const folder = /[\\/]files[\\/][^\\/]+[\\/][^\\/]+$/.test(path) ? cleanPart(parts.at(-2)) : `img-${hash(parts.slice(0, -1).join("/"))}`;
+  return `${cleanPart(machine) || "local"}~${folder}~${parts.at(-1)}`;
 }
 
 /** Moves sent images' previews into sent/, under the names their placed paths give; returns the names kept. */
@@ -110,6 +113,8 @@ export function staleSent(names, listing) {
   }));
   return names.filter(n => {
     const [machine, terminal] = n.split("~");
+    // Claude Code's pasted images belong to no terminal, and their temp files may be gone, so they're kept.
+    if (terminal.startsWith("img-")) return false;
     return !down.has(machine) && !live.has(`${machine}~${terminal}`);
   });
 }

@@ -210,6 +210,22 @@ def claude_queued(lines):
             pending.pop(0)
     return pending
 
+PASTED_SOURCE = re.compile(r"\[Image: source: ([^\]\n]+\.(?:png|jpe?g|gif|webp))\]", re.I)
+
+def claude_pasted_images(o):
+    """An image pasted in the terminal is sent inline; Claude Code notes its file in a meta record right after.
+    Those files go on the person's message so the chat can show them."""
+    content = (o.get("message") or {}).get("content")
+    text = content if isinstance(content, str) else "\n".join(str(c.get("text") or "") for c in content or [] if isinstance(c, dict))
+    paths = PASTED_SOURCE.findall(text)
+    if not paths: return False
+    for e in reversed(entries):
+        if e["kind"] == "tick": continue
+        if e["kind"] == "message" and e["role"] == "user":
+            e["images"] = list(e.get("images") or []) + [p for p in paths if p not in (e.get("images") or [])]
+        break
+    return True
+
 def parse_claude(path):
     lines = read_tail(path)
     emit("Q|" + esc(json.dumps(claude_queued(lines))))
@@ -284,6 +300,7 @@ def claude_entry(o):
             text = re.sub(r"^Summary:\s*\n", "", text.strip())
             if o.get("parentUuid"): entries.append({"kind": "compact", "id": o["parentUuid"], "summary": clip(text)})
             return
+        if o.get("isMeta") and o["type"] == "user" and not o.get("isSidechain") and claude_pasted_images(o): return
         if o.get("isSidechain") or o.get("isMeta") or o.get("isCompactSummary"): return
         content = (o.get("message") or {}).get("content")
         at = iso_time(o.get("timestamp"))
