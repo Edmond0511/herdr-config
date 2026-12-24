@@ -82,6 +82,12 @@ const modelKey = (s) => String(s ?? "").toLowerCase().replace(/\s*\(.*?\)\s*/g, 
 
 const SPARK = ["·", "✢", "✶", "✻", "✽", "✻", "✶", "✢"];
 
+/** The first of an image's copies that exists (the original, then its preview), as { file, name }. */
+async function bestCopy(img) {
+  for (const f of img.files) if ((await exec("test", ["-f", f]).catch(() => null))?.code === 0) return { file: f, name: img.name };
+  return { file: img.files.at(-1), name: img.name };
+}
+
 export default class HerdrChat extends View {
   init(_props, cx) {
     try { this.initInner(cx); }
@@ -522,6 +528,13 @@ export default class HerdrChat extends View {
       return;
     }
     if (row?.kind !== "message" || row.role !== "user" || !e.local_position || !e.bounds) return;
+    const avail = designPx(e.bounds.width, this.zoom) - 48 - gutter;
+    const img = this.sentImageAt(row, designPx(e.local_position.x, this.zoom), designPx(e.local_position.y, this.zoom), avail, active);
+    if (img) cx.spawn(async () => openImageMenu(await bestCopy(img)));
+  }
+
+  /** The image preview in the person's message under (x, y), in design px from the row's top left; avail is the row's width less its margins. */
+  sentImageAt(row, x, y, avail, active) {
     const local = !row.images?.length && row.localImages?.length ? row.localImages : null;
     const imgs = local ? local.map(rel => ({ files: [appHome() + "/" + rel], name: rel.split("/").pop() }))
       : (row.images ?? []).map(p => {
@@ -529,21 +542,16 @@ export default class HerdrChat extends View {
         return pv ? { files: [...(active?.machine ? [] : [p]), appHome() + "/" + SENT_DIR + "/" + pv], name: p.split(/[\\/]/).pop() } : null;
       });
     // A chip (no preview) has another width, so the positions below would be wrong.
-    if (!imgs.length || imgs.some(x => !x)) return;
+    if (!imgs.length || imgs.some(x => !x)) return null;
     const SIDE = 120, STEP = SIDE + 8;
-    const x = designPx(e.local_position.x, this.zoom), y = designPx(e.local_position.y, this.zoom) - gapBefore(row);
-    const avail = designPx(e.bounds.width, this.zoom) - 48 - gutter, col = Math.min(COLUMN, avail);
+    y -= gapBefore(row);
+    const col = Math.min(COLUMN, avail);
     const right = 24 + (avail - col) / 2 + col, perLine = Math.max(1, Math.floor((col + 8) / STEP));
     const line = Math.floor(y / STEP), fromRight = Math.floor((right - x) / STEP);
-    if (y < 0 || y - line * STEP > SIDE || right - x < 0 || right - x - fromRight * STEP > SIDE) return;
+    if (y < 0 || y - line * STEP > SIDE || right - x < 0 || right - x - fromRight * STEP > SIDE) return null;
     const start = line * perLine, count = Math.min(perLine, imgs.length - start), at = start + count - 1 - fromRight;
-    if (count <= 0 || at < start) return;
-    const img = imgs[at];
-    cx.spawn(async () => {
-      let file = img.files.at(-1);
-      for (const f of img.files) if ((await exec("test", ["-f", f]).catch(() => null))?.code === 0) { file = f; break; }
-      openImageMenu({ file, name: img.name });
-    });
+    if (count <= 0 || at < start) return null;
+    return imgs[at];
   }
 
   /**
@@ -1302,6 +1310,11 @@ export default class HerdrChat extends View {
           const width = Math.floor(this.width), col = columnWidth(width, gutter), left = 24 + (width - 50 - gutter - col) / 2;
           const img = thumbAt(row, active?.machine, (this.list.pointerX ?? -1) - left, this.list.pointerFromBottom(rows.indexOf(row)) ?? -1, col);
           if (img) { openImageViewer(img); return; }
+        }
+        if (row?.kind === "message" && row.role === "user") {
+          const i = rows.indexOf(row), fromBottom = this.list.pointerFromBottom(i);
+          const img = fromBottom == null ? null : this.sentImageAt(row, this.list.pointerX ?? -1, this.list.sizes[i] - fromBottom, Math.floor(this.width) - 50 - gutter, active);
+          if (img) { cx.spawn(async () => openImageViewer(await bestCopy(img))); return; }
         }
         if (row?.kind === "web") { this.webClick(rows, row, gutter, cx); return; }
         if (row?.kind === "diagram-tools") { this.diagramTool(key, row, this.diagramButtonAt(this.list.pointerX), cx); return; }

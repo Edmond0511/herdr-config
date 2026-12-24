@@ -47,7 +47,7 @@ export class ProjectTree {
       .child(letterMark(w.name, fill, 20, 11))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(w.name))
       .when(sessions && folded, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(String(count))))
-      .when(folded && Boolean(w.status), el => el.child(mark(t, w.status, true)))
+      .when(folded && (w.status === "working" || w.status === "blocked"), el => el.child(mark(t, w.status, true)))
       .when(this.hovered === w.id, el => el.child(div().id(`space-chat-${w.id}`).p(3).rounded(4)
         .flex_none().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .tooltip("New chat here")

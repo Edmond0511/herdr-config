@@ -515,7 +515,7 @@ export function webChipAt(m, x, col) {
 /** An image in the person's message: its preview in sent/, else a chip with its name (a document is always the chip). */
 function sentImage(t, id, path, sent, machine) {
   const name = path.split(/[\\/]/).pop(), preview = previewFile(sent, path, machine);
-  if (preview) return div().id(id).size(120).flex_none().rounded(12).overflow_hidden().border_1().border_color(t.border).bg(t.raised)
+  if (preview) return div().id(id).size(120).flex_none().cursor_pointer().rounded(12).overflow_hidden().border_1().border_color(t.border).bg(t.raised)
     .tooltip(wrapTip(name)).child(image(`${SENT_DIR}/${preview}`).size_full());
   return h_flex().id(id).h(32).px(10).gap(6).flex_none().items_center().rounded(8).bg(t.raised).text_size(12.5).text_color(t.muted)
     .child(icon(/\.(png|jpe?g|gif|webp)$/i.test(path) ? "image" : "file-text", 14, t.muted)).child(name || "Pasted image");
@@ -636,7 +636,7 @@ function messageRow(m, { t, width, sent, machine, sendQueued, repo, tags, routes
     if (!m.images?.length && !local) return text;
     return v_flex().w_full().gap(8)
       .child(h_flex().w_full().justify_end().flex_wrap().gap(8).children(local
-        ? local.map((rel, i) => div().id(`img-${m.key}-${i}`).size(120).flex_none().rounded(12).overflow_hidden().border_1().border_color(t.border).bg(t.raised).child(image(rel).size_full()))
+        ? local.map((rel, i) => div().id(`img-${m.key}-${i}`).size(120).flex_none().cursor_pointer().rounded(12).overflow_hidden().border_1().border_color(t.border).bg(t.raised).child(image(rel).size_full()))
         : m.images.map((p, i) => sentImage(t, `img-${m.key}-${i}`, p, sent, machine))))
       .when(Boolean(text), el => el.child(text));
   }
