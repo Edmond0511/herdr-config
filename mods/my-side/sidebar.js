@@ -2,8 +2,9 @@ import { layout, layoutOptions, run, setShared, shared, window } from "herdr";
 
 export const SIDEBAR = { id: "sidebar" };
 export const DEFAULT_SIDEBAR_WIDTH = 268;
-export const expanded = width => typeof width === "number" && width >= 160;
 export const railWidth = () => window()?.platform === "macos" ? 76 : 44;
+// Only the fold button's own width draws the rail; any dragged width keeps the full sidebar.
+export const expanded = width => typeof width === "number" && width > railWidth();
 export const sidebarMode = () => layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
 export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
 export const resizeSidebar = px => run("layout.resize", { ...SIDEBAR, px });
