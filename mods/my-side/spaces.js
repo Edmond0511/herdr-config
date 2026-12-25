@@ -90,10 +90,6 @@ const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.t
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
 
 // A space speaks up only when something in it needs you.
-function glyph(status) {
-  return status === "blocked" || status === "done" ? "●" : "·";
-}
-
 function tone(t, status) {
   return t[status] ?? t.unknown;
 }
@@ -597,10 +593,12 @@ export class SpaceList {
       .on_mouse_down("right", () => this.menu(w))
       .tooltip(w.name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
-      .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
-        : emoji ? div().text_size(14).child(emoji)
-        : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))
-      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .child(div().relative().flex_none()
+        .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
+          : emoji ? div().text_size(14).child(emoji)
+          : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))
+        .when(["blocked", "done", "working"].includes(w.status), el => el.child(div().absolute().top(-3).right(-3).size(8).rounded_full()
+          .border_1().border_color(w.active ? t.selected : t.chrome).bg(tone(t, w.status))))));
   }
 
   // Gives each space a color once and forgets colors of spaces that are gone.
