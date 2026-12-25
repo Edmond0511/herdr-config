@@ -110,7 +110,7 @@ export default class HerdrChat extends View {
     this.composer = new Composer(this, cx);
     this.controls = new Controls(this);
     // A native chat's state (model, effort, context, approvals) comes from its bridge's state.json.
-    cx.timer.every(250, cx => this.controls.poll(cx));
+    cx.timer.every(250, cx => { if (appWindow()?.visible !== false) this.controls.poll(cx); });
     // agent-chat.focus (the leader's way back from a right-hand panel): the reply box takes the keyboard. The panel
     // being left focuses the tab's (hidden) terminal at about the same moment, so try again until the box has it.
     cx.spawn(async cx => {
@@ -138,8 +138,9 @@ export default class HerdrChat extends View {
     this.visit = shared("herdr-chat.visit");
     this.refresh(cx);
     cx.spawn(async (cx) => { if (await loadActiveProfile()) cx.notify(); });
-    cx.timer.every(1500, cx => inputHighlight(cx));
+    cx.timer.every(1500, cx => { if (appWindow()?.visible !== false) inputHighlight(cx); });
     cx.timer.every(100, cx => {
+      if (appWindow()?.visible === false) return;
       noticeTerminals();
       this.applyView();
       this.noticeStack();

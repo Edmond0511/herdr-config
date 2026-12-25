@@ -17,7 +17,7 @@ export async function python(args, opts) {
 
 /** A file of this mod, as a path for programs to open. */
 export function modFile(name) {
-  return onWindows() ? `${appHome()}\\mods\\agent-chat\\${name}` : `${appHome()}/mods/my-chat/${name}`;
+  return onWindows() ? `${appHome()}\\mods\\my-chat\\${name}` : `${appHome()}/mods/my-chat/${name}`;
 }
 
 /** `s` as a PowerShell single-quoted string. */
