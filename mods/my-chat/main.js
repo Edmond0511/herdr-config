@@ -1267,10 +1267,19 @@ export default class HerdrChat extends View {
     if (steps) expanded.push(...steps);
     rows.splice(0, rows.length, ...expanded);
     this.publishSubagents(active, rows, working);
+    // A subagent clicked in the sidebar (my-side): open its card and its entry, then scroll to it once the parts exist.
+    const reveal = shared("chat.reveal-subagent");
+    const revealCard = reveal?.address === active?.address ? rows.find(r => r.kind === "agents" && r.calls?.some(c => c.id === reveal.id)) : null;
+    if (revealCard) {
+      this.reader.session.open[revealCard.key] = true;
+      this.agentRuns.expanded.add(reveal.id); this.agentRuns.version++;
+      setShared("chat.reveal-subagent", null);
+    }
     // An agents card goes into the list as its parts (ui/agents-card.js), so each clickable piece has a key of its own.
     const cardCtx = { t, open: this.reader.session.open, working, runs: this.agentRuns, tags: this.composer.routes.tags, agentActions: this.agentActions };
     const commandCtx = { t, open: this.reader.session.open, working, runs: this.commandRuns, expanded: this.agentRuns.expanded };
     rows.splice(0, rows.length, ...rows.flatMap(r => r.kind === "agents" ? agentsParts(r, cardCtx) : r.kind === "commands" ? commandsParts(r, commandCtx) : [r]));
+    if (revealCard) { const at = rows.findIndex(r => r.kind === "agents-part" && r.card?.key === revealCard.key); if (at >= 0) this.list.show(at, cx); }
     // The navigator (chat-list.js) floats 14 px in from the right and is 34 px wide. Once the centred column's side margin
     // can't hold it, the column keeps a lane on the right for it, always (not only while it shows), so rows never reflow.
     const width = Math.floor(this.width);

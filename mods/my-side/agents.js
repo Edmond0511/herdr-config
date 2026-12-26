@@ -6,7 +6,7 @@ import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrd
  * Shows an agent's pane, and with it the Chat or Terminal view my-chat will pick for it (common.js preferredView), in
  * the same frame: left to my-chat's poll, the old view shows for a moment first.
  */
-function focusAgent(a) {
+function focusAgent(a, forceChat = false) {
   run("pane.focus", { pane: a.pane });
   const find = n => n?.id === "chat-view" ? n : (n?.children ?? []).map(find).find(Boolean);
   const term = terminals().find(x => x.address === a.address);
@@ -14,7 +14,7 @@ function focusAgent(a) {
   const seen = (shared("herdr-chat.views") ?? {})[`${a.address}:${term.created_ms ?? 0}`];
   // As preferredView: native chats in Chat, else the view left in, else the default (Terminal unless set to Chat).
   const chatable = ["claude-code", "codex", "pi", "opencode"].includes(a.app);
-  const view = term.labels?.["my-chat.native"] ? "chat"
+  const view = forceChat || term.labels?.["my-chat.native"] ? "chat"
     : seen === "chat" || seen === "terminal" ? seen
     : chatable && shared("herdr-chat.default-view") === "chat" ? "chat" : "terminal";
   run("layout.select", { stack: "chat-view", child: view === "chat" ? "chat-panel" : "terminal-panel" });
@@ -338,13 +338,18 @@ export class AgentList {
 
   /** A subagent the chat reported (no terminal of its own): a click shows its session. */
   chatRow(t, a, { chat: sub, status, lines }, byPriority) {
+    const pic = appIcon(a.program, 14, t);
     return h_flex().id(`subagent-${a.address}-${sub.id}`).h(26).pl(28 + this.pad).pr(8).rounded(ROW_RADIUS).flex_none().items_center()
       .hover(s => s.bg(t.hover)).cursor_pointer().tooltip(`${sub.role} · ${sub.label}`)
-      .on_click(() => focusAgent(a))
+      .on_click(() => {
+        setShared("chat.reveal-subagent", { address: a.address, id: sub.id });
+        focusAgent(a, true);
+      })
       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
         .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
       .child(div().mr(6).child(mark(t, status, byPriority)))
+      .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(sub.label));
   }
 
