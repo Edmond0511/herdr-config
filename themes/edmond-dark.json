@@ -1,5 +1,5 @@
 {
-  "background": "#0b0d10",
+  "background": "#141414",
   "foreground": "#eeeeef",
   "selection": "#394454",
   "cursor": "#d2d4d9",
@@ -27,7 +27,7 @@
     "blocked": "#f0705f",
     "border": "#ffffff18",
     "canvas": "#ec4899",
-    "chrome": "#0b0d10",
+    "chrome": "#141414",
     "dim": "#696a6d",
     "done": "#76a8ff",
     "hover": "#ffffff0e",

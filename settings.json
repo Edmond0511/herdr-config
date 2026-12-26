@@ -26,9 +26,8 @@
   "terminal_cell_width": 1.0,
   "terminal_scroll_speed": 1.0,
   "minimum_contrast": 1.0,
-  "colors": {
-    "accent": "#61afef",
-    "background": "#07080a",
-    "chrome": "#07080a"
+  "theme": {
+    "light": "edmond-gray",
+    "dark": "edmond-dark"
   }
 }
