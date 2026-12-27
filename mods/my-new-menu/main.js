@@ -29,6 +29,7 @@ export default class NewMenu extends View {
     this.agents = shared(KNOWN)?.[where] ?? [];
     this.handle = cx.focus_handle();
     this.handle.focus();
+    this.here = localStorage.getItem("here") === "1";
     cx.spawn(async cx => {
       try {
         this.agents = await knownAgents({ on: machine });
@@ -37,6 +38,12 @@ export default class NewMenu extends View {
       catch { this.failed = true; }
       cx.notify();
     });
+  }
+  // Like Orca: each agent gets its own worktree and branch unless "This checkout" is chosen.
+  start(agent, space) {
+    if (this.here || !space) return run("tab.new", { name: agent.name, space: space?.id, argv: agent.run });
+    openOverlay({ mod: "new-worktree", kind: "dialog", width: 560, height: 780,
+      props: { space: space.id, folder: panes().find(p => p.focused)?.cwd, mode: "new", quick: { name: agent.name, run: agent.run } } });
   }
   row(id, icon, name, action, hint = "", enabled = true) {
     const t = theme();
@@ -57,14 +64,17 @@ export default class NewMenu extends View {
         const agent = /^[1-9]$/.test(e.key) ? installed[Number(e.key) - 1] : null;
         if (!agent) return;
         closeOverlay(props().overlay);
-        run("tab.new", { name: agent.name, space: space?.id, argv: agent.run });
+        this.start(agent, space);
       })
       .child(this.row("terminal", svg("icons/shell.svg").size(14), "Terminal", () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
       .child(this.row("vscode", svg("mods/open-vscode/vscode.svg").size(14), "Open in VS Code", () => run("mod.open", { name: "open-vscode" }), shortcut("mod.open:open-vscode"), Boolean(space)))
-      .child(div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child("Start an agent"))
+      .child(h_flex().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child(div().flex_1().child("Start an agent"))
+        .child(div().id("where").px(6).rounded(5).cursor_pointer().hover(s => s.bg(t.selected).text_color(t.foreground))
+          .child(this.here ? "This checkout" : "New worktree")
+          .on_click((_e, cx) => { this.here = !this.here; localStorage.setItem("here", this.here ? "1" : "0"); cx.notify(); })))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,
-          () => run("tab.new", { name: a.name, space: space?.id, argv: a.run }), a.installed ? (i < 9 ? String(i + 1) : "") : "not installed", a.installed)))
+          () => this.start(a, space), a.installed ? (i < 9 ? String(i + 1) : "") : "not installed", a.installed)))
         .when(this.agents.length === 0, el => el.child(div().px(9).py(6).text_color(t.dim).child(this.failed ? "Could not load agents" : "Checking installed agents…"))))
       .child(div().h(1).mx(4).my(5).bg(t.border))
       .child(this.row("project", svg("mods/workspace-chrome/folder-plus.svg").size(14), "New project…", () => run("mod.open", { name: "new-project" }), shortcut("mod.open:new-project")))

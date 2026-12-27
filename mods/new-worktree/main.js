@@ -26,6 +26,8 @@ export default class NewWorktree extends View {
     const p = props() ?? {};
     this.space = spaces().find((s) => s.id === p.space) ?? spaces().find((s) => s.id === focused()?.space) ?? spaces().find((s) => s.active);
     this.on = p.machine !== undefined ? p.machine : (this.space?.machine ?? null);
+    // { name, run } from the + menu: create a new branch's worktree for that agent at once, no questions.
+    this.quick = p.quick ?? null;
     this.mode = MODES.some((m) => m.id === p.mode) ? p.mode : localStorage.getItem("mode") ?? "branch";
     if (!MODES.some((m) => m.id === this.mode)) this.mode = "branch";
     this.text = "";
@@ -76,6 +78,10 @@ export default class NewWorktree extends View {
       if (r && !seen.has(r.main)) seen.set(r.main, r);
     }
     this.projects = [...seen.values()];
+    if (this.quick && !start) {
+      run("tab.new", { name: this.quick.name, space: this.space?.id, argv: this.quick.run });
+      return this.close();
+    }
     await this.choose(start ?? this.projects[0] ?? null, cx);
   }
 
@@ -110,6 +116,12 @@ export default class NewWorktree extends View {
     const when = this.own().setupWhen ?? "run";
     this.runSetup = when === "ask" ? null : when === "run";
     if (this.mode === "new") this.setPick({ kind: "new" });
+    if (this.quick) {
+      const d = new Date(), two = (n) => String(n).padStart(2, "0");
+      const stamp = `${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+      this.branch.set_value(`task/${slug(this.quick.name.toLowerCase())}-${stamp}`);
+      if (this.runSetup != null) return this.go(cx);
+    }
     cx.notify();
     if (project.gh) {
       const [prs, issues] = await Promise.all([openPRs(project.gh).catch(() => []), openIssues(project.gh).catch(() => [])]);
@@ -330,7 +342,7 @@ export default class NewWorktree extends View {
       if (name && name !== s.name) run("space.rename", { id: s.id, name });
       return;
     }
-    const agent = this.agents.find((a) => a.name === this.agent);
+    const agent = this.quick ?? this.agents.find((a) => a.name === this.agent);
     const task = this.task(agent);
     if (task) await this.prefill(task, cx);
     // The setup script (Worktree Hooks in project settings) runs in your login shell ($SHELL -lic),
